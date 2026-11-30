@@ -120,6 +120,7 @@ private fun PirtokApp() {
     var search by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Подключаемся…") }
     var uploadBusy by remember { mutableStateOf(false) }
+    var showAuth by remember { mutableStateOf(false) }
     var selectedChat by remember { mutableStateOf("") }
     var selectedChatName by remember { mutableStateOf("") }
     var followingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -163,8 +164,11 @@ private fun PirtokApp() {
                 val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
                 val account = task.getResult(com.google.android.gms.common.api.ApiException::class.java)
                 val credential = GoogleAuthProvider.getCredential(account.idToken, null)
-                auth.signInWithCredential(credential).await()
+                val current = auth.currentUser
+                if (current?.isAnonymous == true) current.linkWithCredential(credential).await()
+                else auth.signInWithCredential(credential).await()
                 uid = auth.currentUser?.uid.orEmpty()
+                showAuth = false
                 isSignedIn = true
                 page = "home"
             } catch (e: Exception) { status = "Ошибка Google-входа: ${e.localizedMessage}" }
@@ -261,7 +265,7 @@ private fun PirtokApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
-        if (uid.isBlank() || auth.currentUser == null) {
+        if (uid.isBlank() || auth.currentUser == null || showAuth) {
             AuthScreen(
                 status = status,
                 onLogin = { email, password -> scope.launch {
@@ -270,14 +274,17 @@ private fun PirtokApp() {
                 } },
                 onRegister = { name, email, password -> scope.launch {
                     try {
-                        val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+                        val existing = auth.currentUser
+                        val result = if (existing?.isAnonymous == true) {
+                            existing.linkWithCredential(EmailAuthProvider.getCredential(email.trim(), password)).await()
+                        } else auth.createUserWithEmailAndPassword(email.trim(), password).await()
                         result.user?.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build())?.await()
                         val newUid = result.user?.uid ?: error("Аккаунт не создан")
                         db.collection("users").document(newUid).set(mapOf(
                             "name" to name.trim(), "handle" to "user_${newUid.take(6)}", "bio" to "",
                             "created" to FieldValue.serverTimestamp()
                         ), com.google.firebase.firestore.SetOptions.merge()).await()
-                        page = "home"; status = ""
+                        page = "home"; showAuth = false; isSignedIn = true; status = ""
                     } catch (e: Exception) { status = "Не удалось зарегистрироваться: ${e.localizedMessage}" }
                 } },
                 onGoogle = {
@@ -333,7 +340,7 @@ private fun PirtokApp() {
                         "settings" -> SettingsScreen(status, isSignedIn, onLogout = {
                             auth.signOut(); GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
                             uid = ""; page = "home"
-                        }, onGuestUpgrade = { status = "Для гостевого профиля открой регистрацию и создай аккаунт с email" }, modifier = Modifier.fillMaxSize())
+                        }, onGuestUpgrade = { showAuth = true }, modifier = Modifier.fillMaxSize())
                         else -> Feed(posts, uid, status, db, Modifier.fillMaxSize(), profile.handle, onProfile = { page = "profile" }, onMessage = startChat)
                     }
                     if (page != "chat") FloatingBar(page, onSelect = { next ->
