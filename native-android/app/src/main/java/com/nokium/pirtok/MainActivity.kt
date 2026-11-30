@@ -306,7 +306,12 @@ private fun PirtokApp() {
                         title = { Text(if (page == "chat") selectedChatName else "Pirtok", fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp) },
                         navigationIcon = { if (page == "chat") TextButton(onClick = { page = "messages"; selectedChat = "" }) { Text("Назад") } },
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Ink, titleContentColor = Color.White),
-                        actions = { Text("3.1", color = Accent, modifier = Modifier.padding(end = 18.dp)) }
+                        actions = {
+                            if (page == "home" || page == "following") {
+                                TextButton(onClick = { page = "home" }) { Text("Для вас", color = if (page == "home") Accent else Muted) }
+                                TextButton(onClick = { page = "following" }) { Text("Подписки", color = if (page == "following") Accent else Muted) }
+                            } else Text("3.1", color = Accent, modifier = Modifier.padding(end = 18.dp))
+                        }
                     )
                 }
             ) { padding ->
