@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -182,21 +184,28 @@ private fun PirtokApp() {
 private fun Feed(posts: List<VideoPost>, uid: String, status: String, modifier: Modifier = Modifier, db: FirebaseFirestore) {
     if (posts.isEmpty()) Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(status.ifBlank { "Видео не найдены" }, color = Muted)
-    } else LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-        items(posts, key = { it.id }) { VideoCard(it, uid, db) }
+    } else {
+        val pagerState = rememberPagerState(pageCount = { posts.size })
+        VerticalPager(state = pagerState, modifier = modifier.fillMaxSize()) { index ->
+            VideoCard(posts[index], uid, db, Modifier.fillMaxSize(), pagerState.currentPage == index)
+        }
     }
 }
 
 @Composable
-private fun VideoCard(post: VideoPost, uid: String, db: FirebaseFirestore) {
+private fun VideoCard(post: VideoPost, uid: String, db: FirebaseFirestore, modifier: Modifier = Modifier, isActive: Boolean = true) {
     val context = LocalContext.current
     val player = remember(post.id) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(post.url))
             repeatMode = Player.REPEAT_MODE_ONE
             prepare()
-            playWhenReady = true
+            playWhenReady = false
         }
+    }
+    LaunchedEffect(isActive) {
+        player.playWhenReady = isActive
+        if (isActive) player.play() else player.pause()
     }
     DisposableEffect(player) { onDispose { player.release() } }
     var liked by remember(post.id) { mutableStateOf(false) }
@@ -208,8 +217,7 @@ private fun VideoCard(post: VideoPost, uid: String, db: FirebaseFirestore) {
         val countListener = likes.addSnapshotListener { snap, _ -> likeCount = snap?.size() ?: 0 }
         onDispose { mineListener.remove(); countListener.remove() }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).background(Panel, RoundedCornerShape(22.dp))) {
-        Box(Modifier.fillMaxWidth().height(490.dp).background(Color.Black, RoundedCornerShape(22.dp))) {
+    Box(modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -238,7 +246,6 @@ private fun VideoCard(post: VideoPost, uid: String, db: FirebaseFirestore) {
                 Spacer(Modifier.height(12.dp))
                 FilledTonalIconButton(onClick = { showComments = true }) { Text("…", fontSize = 24.sp) }
             }
-        }
     }
     if (showComments) AlertDialog(
         onDismissRequest = { showComments = false },
