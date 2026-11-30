@@ -51,4 +51,4 @@ Email/password registration works without the Google secret. Google sign-in disp
 - `videos/{videoId}/comments/{commentId}`
 - `chats/{chatId}/messages/{messageId}`
 
-Firestore security rules must allow authenticated users to read/write only their own profile subcollections, and allow chat participants to read/write their chat. Do not enable public unrestricted writes.
+The updated firestore.rules file is included in this branch, but GitHub commits do not automatically publish Firebase rules. Before using comments, notifications and direct messages, copy the rules from this file into Firebase Console -> Firestore Database -> Rules and click Publish. Do not enable public unrestricted writes.
