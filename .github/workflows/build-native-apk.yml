@@ -18,6 +18,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Compile-check native Android app
+        working-directory: native-android
+        run: gradle --no-daemon :app:assembleDebug
       - name: Require stable release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.PIRTOK_KEYSTORE_BASE64 }}
