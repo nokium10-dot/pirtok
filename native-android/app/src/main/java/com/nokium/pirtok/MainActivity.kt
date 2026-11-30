@@ -334,7 +334,7 @@ private fun PirtokApp() {
                             auth.signOut(); GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
                             uid = ""; page = "home"
                         }, onGuestUpgrade = { status = "Для гостевого профиля открой регистрацию и создай аккаунт с email" }, modifier = Modifier.fillMaxSize())
-                        else -> Feed(posts, uid, status, db, Modifier.fillMaxSize(), profile.handle, onProfile = { page = "profile" })
+                        else -> Feed(posts, uid, status, db, Modifier.fillMaxSize(), profile.handle, onProfile = { page = "profile" }, onMessage = startChat)
                     }
                     if (page != "chat") FloatingBar(page, onSelect = { next ->
                         when (next) {
@@ -414,7 +414,7 @@ private fun FloatingBar(page: String, onSelect: (String) -> Unit, modifier: Modi
 @Composable
 private fun Feed(
     posts: List<VideoPost>, uid: String, status: String, db: FirebaseFirestore,
-    modifier: Modifier = Modifier, myHandle: String, onProfile: () -> Unit
+    modifier: Modifier = Modifier, myHandle: String, onProfile: () -> Unit, onMessage: (String, String) -> Unit
 ) {
     if (posts.isEmpty()) Box(modifier, contentAlignment = Alignment.Center) {
         Text(status.ifBlank { "Видео не найдены" }, color = Muted)
