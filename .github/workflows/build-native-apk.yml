@@ -41,6 +41,7 @@ jobs:
           PIRTOK_KEYSTORE_PASSWORD: ${{ secrets.PIRTOK_KEYSTORE_PASSWORD }}
           PIRTOK_KEY_ALIAS: ${{ secrets.PIRTOK_KEY_ALIAS }}
           PIRTOK_KEY_PASSWORD: ${{ secrets.PIRTOK_KEY_PASSWORD }}
+          PIRTOK_GOOGLE_WEB_CLIENT_ID: ${{ secrets.PIRTOK_GOOGLE_WEB_CLIENT_ID }}
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
