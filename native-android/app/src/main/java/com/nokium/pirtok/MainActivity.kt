@@ -271,7 +271,7 @@ private fun PirtokApp() {
             AuthScreen(
                 status = status,
                 onLogin = { email, password -> scope.launch {
-                    try { auth.signInWithEmailAndPassword(email.trim(), password).await(); page = "home"; status = "" }
+                    try { auth.signInWithEmailAndPassword(email.trim(), password).await(); page = "home"; showAuth = false; status = "" }
                     catch (e: Exception) { status = "Не удалось войти: ${e.localizedMessage}" }
                 } },
                 onRegister = { name, email, password -> scope.launch {
