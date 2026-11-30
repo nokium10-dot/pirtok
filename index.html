@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Волна</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0b0d12;color:#fff;font-family:system-ui,sans-serif}
+#app{position:relative;max-width:480px;height:100%;margin:auto;overflow:hidden}
+#feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory}
+.post{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#000}
+video{width:100%;height:100%;object-fit:contain}
+.title{position:absolute;left:14px;right:90px;bottom:84px;text-shadow:0 1px 4px #000;overflow-wrap:anywhere}
+.side{position:absolute;right:10px;bottom:90px;display:flex;flex-direction:column;gap:14px}
+button,label{font:inherit;color:#fff;background:#0009;border:0;border-radius:24px;padding:10px 14px;cursor:pointer}
+.on{background:#00877c}
+nav{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;padding:12px}
+#status{position:absolute;top:10px;left:10px;right:10px;text-align:center;text-shadow:0 1px 4px #000;pointer-events:none}
+dialog{margin:auto auto 0;width:min(480px,100%);background:#171b24;color:#fff;border:0;border-radius:18px 18px 0 0;padding:16px}
+#list{margin:12px 0;max-height:35vh;overflow:auto;overflow-wrap:anywhere}#list p{padding:6px 0}
+form{display:flex;gap:8px}input[type=text]{flex:1;min-width:0;font:inherit;padding:10px;border-radius:12px;border:0}
+</style></head><body>
+<div id="app"><div id="feed"></div><div id="status">Загрузка…</div>
+<nav><button id="reload">Обновить</button><label class="on">+ Видео<input id="file" type="file" accept="video/*" hidden></label><button id="sound">Звук</button></nav></div>
+<dialog id="dlg"><b>Комментарии</b><div id="list"></div><form id="form"><input type="text" id="text" placeholder="Написать…" maxlength="200"><button class="on">➤</button></form><br><button id="close">Закрыть</button></dialog>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {getFirestore,collection,doc,addDoc,getDoc,getDocs,setDoc,deleteDoc,query,orderBy,limit,serverTimestamp,getCountFromServer} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+
+// ===== ЗАПОЛНИ СВОИМИ ДАННЫМИ =====
+const firebaseConfig = { apiKey:"AIzaSyBHTENvOFZH8Jxv0pj7kdqAhARY_jzYwxs", authDomain:"pirtok-42235.firebaseapp.com", projectId:"pirtok-42235", appId:"1:258800404577:web:49ee8fb80c314bb9c7c220" };
+const CLOUD_NAME = "nmbku0wd";
+const UPLOAD_PRESET = "pirtok";
+// ==================================
+
+const $=s=>document.querySelector(s),feed=$('#feed'),status=t=>$('#status').textContent=t;
+const fail=e=>{console.error(e);status('Ошибка: '+e.message)};
+let db,uid,muted=true,current;
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.intersectionRatio>.6){v.muted=muted;v.play().catch(()=>{})}else v.pause()}),{threshold:[0,.6]});
+
+async function post(id,d){
+  const p=el('section','post'),v=el('video');v.src=d.url;v.loop=v.muted=v.playsInline=true;v.preload='metadata';
+  v.onclick=()=>v.paused?v.play():v.pause();
+  const side=el('div','side'),like=el('button','','♥'),com=el('button','','💬');side.append(like,com);
+  p.append(v,el('p','title',d.title),side);feed.append(p);io.observe(v);
+  const likes=collection(db,'videos',id,'likes'),mine=doc(likes,uid),comms=collection(db,'videos',id,'comments');
+  let liked=false,n=0,m=0;
+  const paint=()=>{like.textContent='♥ '+n;like.classList.toggle('on',liked);com.textContent='💬 '+m};
+  like.onclick=async()=>{like.disabled=true;try{liked?await deleteDoc(mine):await setDoc(mine,{at:serverTimestamp()});liked=!liked;n+=liked?1:-1;paint()}catch(e){fail(e)}like.disabled=false};
+  com.onclick=()=>{current={comms,added:()=>{m++;paint()}};$('#list').replaceChildren();$('#dlg').showModal();comments().catch(fail)};
+  const [a,b,c]=await Promise.all([getDoc(mine),getCountFromServer(likes),getCountFromServer(comms)]);
+  liked=a.exists();n=b.data().count;m=c.data().count;paint();
+}
+async function load(){
+  status('Загрузка…');
+  const s=await getDocs(query(collection(db,'videos'),orderBy('created','desc'),limit(20)));
+  io.disconnect();feed.replaceChildren();
+  status(s.empty?'Пока нет видео. Добавь первое.':'');
+  s.forEach(x=>post(x.id,x.data()).catch(fail));
+}
+async function comments(){
+  const c=current,s=await getDocs(query(c.comms,orderBy('created','desc'),limit(50)));
+  if(c===current)$('#list').replaceChildren(...s.docs.map(x=>el('p','',x.data().text)));
+}
+$('#form').onsubmit=async e=>{e.preventDefault();const text=$('#text').value.trim();if(!text)return;
+  try{await addDoc(current.comms,{text,uid,created:serverTimestamp()});$('#text').value='';current.added();await comments()}catch(x){fail(x);$('#dlg').close()}};
+$('#close').onclick=()=>$('#dlg').close();
+$('#reload').onclick=()=>uid&&load().catch(fail);
+$('#sound').onclick=()=>{muted=!muted;document.querySelectorAll('video').forEach(v=>v.muted=muted)};
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!uid)return;
+  if(f.size>50e6)return status('Файл больше 50 МБ');
+  try{status('Отправка видео…');
+    const body=new FormData();body.append('file',f);body.append('upload_preset',UPLOAD_PRESET);
+    const r=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body}),j=await r.json();
+    if(!r.ok)throw new Error(j.error?.message||r.status);
+    await addDoc(collection(db,'videos'),{url:j.secure_url,title:f.name.slice(0,100),uid,created:serverTimestamp()});
+    await load();feed.scrollTo({top:0});
+  }catch(x){fail(x)}
+};
+try{
+  const app=initializeApp(firebaseConfig);db=getFirestore(app);
+  uid=(await signInAnonymously(getAuth(app))).user.uid;await load();
+}catch(e){fail(e)}
+</script></body></html>
