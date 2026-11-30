@@ -35,6 +35,16 @@ button:active,.navbtn:active,.action:active,.round:active{transform:scale(.96)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 .reduced-motion *, .reduced-motion *::before, .reduced-motion *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+
+/* Android status-bar safe area */
+:root{--safe-top:env(safe-area-inset-top,0px)}
+#app{min-height:100dvh}
+header{top:var(--safe-top);height:calc(58px + var(--safe-top));padding-top:var(--safe-top)}
+.tabs{top:calc(58px + var(--safe-top))}
+.screen{padding-top:calc(74px + var(--safe-top))}
+#status{top:calc(62px + var(--safe-top))}
+@supports(height:100svh){#app{height:100svh;height:100dvh}}
+
 </style></head><body><div id="app">
 <header><div class="brand">pir<i>tok</i></div><div class="head-actions"><button class="round" id="searchTop" aria-label="Поиск">⌕</button><button class="round" id="refresh" aria-label="Обновить">↻</button></div></header>
 <div id="status">Подключение…</div>
