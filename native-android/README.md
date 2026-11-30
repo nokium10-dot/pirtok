@@ -33,7 +33,7 @@ Firebase anonymous authentication, live Firestore video feed, Cloudinary upload,
 - Direct-message threads stored in Firestore.
 
 ## Google sign-in setup
-1. In Firebase Console, open Authentication -> Sign-in method and enable Google.
+1. In Firebase Console, open Authentication -> Sign-in method and enable Email/Password and Google.
 2. Configure the Android app OAuth client for package `com.nokium.pirtok` and the SHA-1/SHA-256 fingerprints of the release signing key.
 3. Create or locate the OAuth **Web application** client ID in Google Cloud credentials.
 4. Add a GitHub Actions repository secret named `PIRTOK_GOOGLE_WEB_CLIENT_ID` containing that Web client ID.
