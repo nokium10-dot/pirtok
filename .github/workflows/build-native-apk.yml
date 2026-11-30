@@ -6,6 +6,9 @@ on:
     paths:
       - 'native-android/**'
       - '.github/workflows/build-native-apk.yml'
+concurrency:
+  group: pirtok-native-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
