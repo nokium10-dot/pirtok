@@ -1,84 +1,46 @@
-<!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Волна</title>
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080b12"><meta name="description" content="Pirtok — короткие видео и авторы"><title>Pirtok</title><link rel="manifest" href="./manifest.json">
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#0b0d12;color:#fff;font-family:system-ui,sans-serif}
-#app{position:relative;max-width:480px;height:100%;margin:auto;overflow:hidden}
-#feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory}
-.post{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#000}
-video{width:100%;height:100%;object-fit:contain}
-.title{position:absolute;left:14px;right:90px;bottom:84px;text-shadow:0 1px 4px #000;overflow-wrap:anywhere}
-.side{position:absolute;right:10px;bottom:90px;display:flex;flex-direction:column;gap:14px}
-button,label{font:inherit;color:#fff;background:#0009;border:0;border-radius:24px;padding:10px 14px;cursor:pointer}
-.on{background:#00877c}
-nav{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;padding:12px}
-#status{position:absolute;top:10px;left:10px;right:10px;text-align:center;text-shadow:0 1px 4px #000;pointer-events:none}
-dialog{margin:auto auto 0;width:min(480px,100%);background:#171b24;color:#fff;border:0;border-radius:18px 18px 0 0;padding:16px}
-#list{margin:12px 0;max-height:35vh;overflow:auto;overflow-wrap:anywhere}#list p{padding:6px 0}
-form{display:flex;gap:8px}input[type=text]{flex:1;min-width:0;font:inherit;padding:10px;border-radius:12px;border:0}
-</style></head><body>
-<div id="app"><div id="feed"></div><div id="status">Загрузка…</div>
-<nav><button id="reload">Обновить</button><label class="on">+ Видео<input id="file" type="file" accept="video/*" hidden></label><button id="sound">Звук</button></nav></div>
-<dialog id="dlg"><b>Комментарии</b><div id="list"></div><form id="form"><input type="text" id="text" placeholder="Написать…" maxlength="200"><button class="on">➤</button></form><br><button id="close">Закрыть</button></dialog>
+:root{color-scheme:dark;--bg:#080b12;--panel:#111722;--muted:#8d98aa;--accent:#16d6c0;--line:#202a38}*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:#f5f7fb;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}button,input,textarea{font:inherit}button{cursor:pointer;color:inherit;border:0}#app{height:100dvh;max-width:520px;margin:auto;position:relative;overflow:hidden;background:var(--bg)}header{height:58px;position:absolute;z-index:5;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:0 17px;background:linear-gradient(#080b12ed,transparent)}.brand{font-size:23px;font-weight:900;letter-spacing:-1px}.brand i{font-style:normal;color:var(--accent)}.head-actions{display:flex;gap:9px}.round{width:38px;height:38px;border-radius:50%;background:#ffffff16;font-size:18px}.tabs{position:absolute;z-index:4;top:58px;left:0;right:0;display:flex;justify-content:center;gap:22px}.tab{background:none;color:#b8c0cc;padding:8px 2px;font-weight:650;border-bottom:2px solid transparent}.tab.active{color:white;border-color:var(--accent)}#feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}#feed::-webkit-scrollbar{display:none}.post{height:100%;min-height:420px;position:relative;scroll-snap-align:start;scroll-snap-stop:always;background:#000;overflow:hidden}.post video{width:100%;height:100%;object-fit:contain;background:#000}.shade{position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#000a);pointer-events:none}.post-info{position:absolute;left:16px;right:82px;bottom:95px;text-shadow:0 2px 6px #000}.author{font-weight:800;margin-bottom:8px}.desc{font-size:14px;line-height:1.4;overflow-wrap:anywhere}.post-actions{position:absolute;right:13px;bottom:100px;display:flex;flex-direction:column;align-items:center;gap:17px}.action{background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;text-shadow:0 2px 5px #000}.action b{font-size:28px;font-weight:500}.action.active b{color:var(--accent)}nav{position:absolute;z-index:7;bottom:0;left:0;right:0;height:68px;padding:7px 7px calc(7px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;background:#0c111bee;border-top:1px solid var(--line)}.navbtn{background:none;color:#9ba6b7;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;min-width:52px}.navbtn strong{font-size:21px;font-weight:500}.navbtn.active{color:var(--accent)}.screen{position:absolute;inset:0 0 68px;background:var(--bg);padding:74px 17px 18px;overflow:auto;display:none}.screen.show{display:block}.screen h2{margin:0 0 16px;font-size:24px}.muted{color:var(--muted)}.field{width:100%;border:1px solid var(--line);border-radius:13px;padding:12px;background:var(--panel);color:white;outline:none}.primary{background:var(--accent);color:#031310;border-radius:13px;padding:12px 16px;font-weight:800}.secondary{background:#202b39;border-radius:13px;padding:11px 14px}.stack{display:grid;gap:12px}.row{display:flex;align-items:center;gap:10px}.row>*:first-child{flex:1}.profile-head{display:flex;align-items:center;gap:14px;margin:10px 0 20px}.avatar{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#16d6c0,#5567ff);font-size:26px;font-weight:900}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px;text-align:center}.stat b{display:block;font-size:20px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}.result{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}.result video{width:76px;height:100px;object-fit:cover;border-radius:9px;background:#000}.empty{text-align:center;color:var(--muted);padding:50px 15px}.hidden{display:none!important}dialog{width:min(500px,100%);height:min(68dvh,600px);max-height:85dvh;margin:auto auto 0;border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;background:#111722;color:white;padding:17px}dialog::backdrop{background:#0009}#commentsList{height:calc(100% - 110px);overflow:auto;margin:14px 0}.comment{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}#commentForm{display:flex;gap:8px}#status{position:absolute;z-index:10;top:62px;left:12px;right:12px;text-align:center;color:var(--accent);font-size:12px;pointer-events:none}.toggle{accent-color:var(--accent);width:19px;height:19px}.setting{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.uploadbox{border:1px dashed #425064;border-radius:18px;padding:25px;text-align:center}.light{--bg:#f3f5f8;--panel:#fff;--muted:#5c6675;--line:#dce1e8;color:#121722;color-scheme:light}.light nav{background:#ffffffed}.light header{background:linear-gradient(#f3f5f8ed,transparent)}.light .field{color:#111}.light .secondary{background:#e5eaf0;color:#111}
+</style></head><body><div id="app">
+<header><div class="brand">pir<i>tok</i></div><div class="head-actions"><button class="round" id="searchTop" aria-label="Поиск">⌕</button><button class="round" id="refresh" aria-label="Обновить">↻</button></div></header>
+<div id="status">Подключение…</div>
+<div id="feed"><div class="empty">Загружаем ленту Pirtok…</div></div>
+<section class="screen" id="searchScreen"><h2>Поиск</h2><input class="field" id="searchInput" placeholder="Найти видео или автора"><div id="searchResults" class="stack" style="margin-top:14px"></div></section>
+<section class="screen" id="uploadScreen"><h2>Новое видео</h2><div class="uploadbox stack"><div style="font-size:42px">＋</div><b>Поделись видео</b><span class="muted">Выбери ролик до 50 МБ</span><label class="primary">Выбрать видео<input id="file" type="file" accept="video/*" hidden></label><input id="caption" class="field" maxlength="180" placeholder="Описание видео…"></div><p class="muted" style="font-size:12px">Публикуя видео, убедись, что у тебя есть право делиться им.</p></section>
+<section class="screen" id="profileScreen"><h2>Профиль</h2><div class="profile-head"><div class="avatar" id="avatar">P</div><div><b id="profileName">Пользователь Pirtok</b><div class="muted" id="profileHandle">@user</div><button class="secondary" id="editProfile" style="margin-top:8px">Изменить профиль</button></div></div><div class="stats"><div class="stat"><b id="myVideos">0</b><span class="muted">Видео</span></div><div class="stat"><b id="myLikes">0</b><span class="muted">Лайки</span></div><div class="stat"><b id="mySaved">0</b><span class="muted">Избранное</span></div></div><h3 style="margin-top:22px">Мои видео</h3><div id="myVideoList"></div></section>
+<section class="screen" id="settingsScreen"><h2>Настройки</h2><div class="card"><div class="setting"><span>Тёмная тема</span><input class="toggle" id="darkMode" type="checkbox" checked></div><div class="setting"><span>Автовоспроизведение</span><input class="toggle" id="autoplay" type="checkbox" checked></div><div class="setting"><span>Экономия трафика</span><input class="toggle" id="dataSaver" type="checkbox"></div><div class="setting"><span>Язык интерфейса</span><select id="language" class="field" style="width:auto"><option value="ru">Русский</option><option value="en">English</option></select></div></div><p class="muted" style="font-size:12px;margin-top:16px">Pirtok · версия 2.0 · Сделано для коротких видео</p><button class="secondary" id="signOut" style="margin-top:10px">Переподключить аккаунт</button></section>
+<nav><button class="navbtn active" data-screen="home"><strong>⌂</strong>Главная</button><button class="navbtn" data-screen="search"><strong>⌕</strong>Поиск</button><button class="navbtn" data-screen="upload"><strong>⊕</strong>Загрузить</button><button class="navbtn" data-screen="profile"><strong>◉</strong>Профиль</button><button class="navbtn" data-screen="settings"><strong>⚙</strong>Настройки</button></nav>
+</div>
+<dialog id="commentsDialog"><div class="row"><b>Комментарии</b><button id="closeComments" class="secondary">Закрыть</button></div><div id="commentsList"></div><form id="commentForm"><input id="commentText" class="field" maxlength="200" placeholder="Написать комментарий…"><button class="primary">➤</button></form></dialog>
+<dialog id="editDialog"><h3>Профиль</h3><div class="stack"><input id="nameInput" class="field" maxlength="30" placeholder="Имя"><input id="handleInput" class="field" maxlength="24" placeholder="Никнейм без @"><textarea id="bioInput" class="field" maxlength="120" placeholder="О себе"></textarea><button id="saveProfile" class="primary">Сохранить</button><button id="cancelEdit" class="secondary">Отмена</button></div></dialog>
 <script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import {getFirestore,collection,doc,addDoc,getDoc,getDocs,setDoc,deleteDoc,query,orderBy,limit,serverTimestamp,getCountFromServer} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
-
-// ===== ЗАПОЛНИ СВОИМИ ДАННЫМИ =====
-const firebaseConfig = { apiKey:"AIzaSyBHTENvOFZH8Jxv0pj7kdqAhARY_jzYwxs", authDomain:"pirtok-42235.firebaseapp.com", projectId:"pirtok-42235", appId:"1:258800404577:web:49ee8fb80c314bb9c7c220" };
-const CLOUD_NAME = "nmbku0wd";
-const UPLOAD_PRESET = "pirtok";
-// ==================================
-
-const $=s=>document.querySelector(s),feed=$('#feed'),status=t=>$('#status').textContent=t;
-const fail=e=>{console.error(e);status('Ошибка: '+e.message)};
-let db,uid,muted=true,current;
-function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.intersectionRatio>.6){v.muted=muted;v.play().catch(()=>{})}else v.pause()}),{threshold:[0,.6]});
-
-async function post(id,d){
-  const p=el('section','post'),v=el('video');v.src=d.url;v.loop=v.muted=v.playsInline=true;v.preload='metadata';
-  v.onclick=()=>v.paused?v.play():v.pause();
-  const side=el('div','side'),like=el('button','','♥'),com=el('button','','💬');side.append(like,com);
-  p.append(v,el('p','title',d.title),side);feed.append(p);io.observe(v);
-  const likes=collection(db,'videos',id,'likes'),mine=doc(likes,uid),comms=collection(db,'videos',id,'comments');
-  let liked=false,n=0,m=0;
-  const paint=()=>{like.textContent='♥ '+n;like.classList.toggle('on',liked);com.textContent='💬 '+m};
-  like.onclick=async()=>{like.disabled=true;try{liked?await deleteDoc(mine):await setDoc(mine,{at:serverTimestamp()});liked=!liked;n+=liked?1:-1;paint()}catch(e){fail(e)}like.disabled=false};
-  com.onclick=()=>{current={comms,added:()=>{m++;paint()}};$('#list').replaceChildren();$('#dlg').showModal();comments().catch(fail)};
-  const [a,b,c]=await Promise.all([getDoc(mine),getCountFromServer(likes),getCountFromServer(comms)]);
-  liked=a.exists();n=b.data().count;m=c.data().count;paint();
-}
-async function load(){
-  status('Загрузка…');
-  const s=await getDocs(query(collection(db,'videos'),orderBy('created','desc'),limit(20)));
-  io.disconnect();feed.replaceChildren();
-  status(s.empty?'Пока нет видео. Добавь первое.':'');
-  s.forEach(x=>post(x.id,x.data()).catch(fail));
-}
-async function comments(){
-  const c=current,s=await getDocs(query(c.comms,orderBy('created','desc'),limit(50)));
-  if(c===current)$('#list').replaceChildren(...s.docs.map(x=>el('p','',x.data().text)));
-}
-$('#form').onsubmit=async e=>{e.preventDefault();const text=$('#text').value.trim();if(!text)return;
-  try{await addDoc(current.comms,{text,uid,created:serverTimestamp()});$('#text').value='';current.added();await comments()}catch(x){fail(x);$('#dlg').close()}};
-$('#close').onclick=()=>$('#dlg').close();
-$('#reload').onclick=()=>uid&&load().catch(fail);
-$('#sound').onclick=()=>{muted=!muted;document.querySelectorAll('video').forEach(v=>v.muted=muted)};
-$('#file').onchange=async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f||!uid)return;
-  if(f.size>50e6)return status('Файл больше 50 МБ');
-  try{status('Отправка видео…');
-    const body=new FormData();body.append('file',f);body.append('upload_preset',UPLOAD_PRESET);
-    const r=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body}),j=await r.json();
-    if(!r.ok)throw new Error(j.error?.message||r.status);
-    await addDoc(collection(db,'videos'),{url:j.secure_url,title:f.name.slice(0,100),uid,created:serverTimestamp()});
-    await load();feed.scrollTo({top:0});
-  }catch(x){fail(x)}
-};
-try{
-  const app=initializeApp(firebaseConfig);db=getFirestore(app);
-  uid=(await signInAnonymously(getAuth(app))).user.uid;await load();
-}catch(e){fail(e)}
+import{initializeApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import{getAuth,signInAnonymously}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import{getFirestore,collection,doc,addDoc,getDoc,getDocs,setDoc,deleteDoc,query,orderBy,limit,serverTimestamp,getCountFromServer,where}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyBHTENvOFZH8Jxv0pj7kdqAhARY_jzYwxs",authDomain:"pirtok-42235.firebaseapp.com",projectId:"pirtok-42235",appId:"1:258800404577:web:49ee8fb80c314bb9c7c220"};
+const CLOUD_NAME="nmbku0wd",UPLOAD_PRESET="pirtok", $=s=>document.querySelector(s);
+let db,uid,muted=true,activePost=null,posts=[],profile={name:"Пользователь Pirtok",handle:"user",bio:""},favorites=new Set(),following=new Set();
+const say=t=>$('#status').textContent=t||"",el=(tag,cls,txt)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!==undefined)x.textContent=txt;return x};
+const feed=$('#feed'),io=new IntersectionObserver(entries=>entries.forEach(e=>{if(!e.isIntersecting)return;const v=e.target;document.querySelectorAll('#feed video').forEach(x=>{if(x!==v)x.pause()});if($('#autoplay').checked){v.muted=muted;v.play().catch(()=>{})}}),{threshold:.65});
+function showScreen(name){feed.classList.toggle('hidden',name!=='home');document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('show',x.id===name+'Screen'));document.querySelectorAll('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.screen===name));if(name==='profile')loadProfile().catch(err=>say(err.message))}
+function videoCard(id,d){const p=el('section','post'),v=el('video');v.src=d.url;v.loop=true;v.playsInline=true;v.preload=$('#dataSaver').checked?'none':'metadata';v.muted=muted;v.onclick=()=>v.paused?v.play():v.pause();const shade=el('div','shade'),info=el('div','post-info'),author=el('div','author','@'+(d.handle||'user')),desc=el('div','desc',d.title||'Без описания'),side=el('div','post-actions');info.append(author,desc);const like=el('button','action',''),comment=el('button','action',''),save=el('button','action',''),follow=el('button','action','');like.innerHTML='<b>♡</b><span>0</span>';comment.innerHTML='<b>▢</b><span>0</span>';save.innerHTML='<b>☆</b><span>Сохранить</span>';follow.innerHTML='<b>＋</b><span>Подписаться</span>';side.append(like,comment,save,follow);p.append(v,shade,info,side);feed.append(p);io.observe(v);
+const likes=collection(db,'videos',id,'likes'),mine=doc(likes,uid),comms=collection(db,'videos',id,'comments'),fav=doc(db,'users',uid,'favorites',id);
+let liked=false,n=0,m=0,saved=favorites.has(id);const paint=()=>{like.querySelector('b').textContent=liked?'♥':'♡';like.classList.toggle('active',liked);like.querySelector('span').textContent=n;comment.querySelector('span').textContent=m;save.querySelector('b').textContent=saved?'★':'☆';save.classList.toggle('active',saved);follow.querySelector('b').textContent=following.has(d.uid)?'✓':'＋';follow.querySelector('span').textContent=following.has(d.uid)?'Вы подписаны':'Подписаться'};
+like.onclick=async()=>{try{liked?await deleteDoc(mine):await setDoc(mine,{at:serverTimestamp()});liked=!liked;n+=liked?1:-1;paint()}catch(e){say(e.message)}};
+comment.onclick=()=>{activePost={comms,id};$('#commentsList').replaceChildren();$('#commentsDialog').showModal();loadComments().catch(e=>say(e.message))};
+save.onclick=async()=>{try{saved?await deleteDoc(fav):await setDoc(fav,{created:serverTimestamp()});saved=!saved;saved?favorites.add(id):favorites.delete(id);paint()}catch(e){say(e.message)}};
+follow.onclick=async()=>{if(!d.uid||d.uid===uid)return;const ref=doc(db,'users',uid,'following',d.uid);try{following.has(d.uid)?await deleteDoc(ref):await setDoc(ref,{created:serverTimestamp()});following.has(d.uid)?following.delete(d.uid):following.add(d.uid);paint()}catch(e){say(e.message)}};
+Promise.all([getDoc(mine),getCountFromServer(likes),getCountFromServer(comms)]).then(([a,b,c])=>{liked=a.exists();n=b.data().count;m=c.data().count;paint()}).catch(e=>say(e.message));paint();return p}
+async function load(){say('Загружаем видео…');const snap=await getDocs(query(collection(db,'videos'),orderBy('created','desc'),limit(40)));posts=snap.docs.map(x=>({id:x.id,...x.data()}));io.disconnect();feed.replaceChildren();if(!posts.length)feed.append(el('div','empty','Пока нет видео. Нажми «Загрузить», чтобы добавить первое.'));posts.forEach(d=>videoCard(d.id,d));say('')}
+async function loadComments(){if(!activePost)return;const s=await getDocs(query(activePost.comms,orderBy('created','desc'),limit(60)));$('#commentsList').replaceChildren(...s.docs.map(x=>{const c=el('div','comment');c.textContent=x.data().text||'';return c}))}
+$('#commentForm').onsubmit=async e=>{e.preventDefault();const t=$('#commentText').value.trim();if(!t||!activePost)return;try{await addDoc(activePost.comms,{text:t,uid,created:serverTimestamp()});$('#commentText').value='';await loadComments()}catch(x){say(x.message)}};
+$('#closeComments').onclick=()=>$('#commentsDialog').close();$('#refresh').onclick=()=>load().catch(e=>say(e.message));$('#searchTop').onclick=()=>showScreen('search');document.querySelectorAll('.navbtn').forEach(b=>b.onclick=()=>showScreen(b.dataset.screen));
+$('#searchInput').oninput=()=>{const q=$('#searchInput').value.toLowerCase().trim(),out=$('#searchResults');out.replaceChildren();posts.filter(p=>(p.title||'').toLowerCase().includes(q)||(p.handle||'').toLowerCase().includes(q)).forEach(p=>{const r=el('div','result'),v=el('video');v.src=p.url;v.muted=true;v.playsInline=true;const t=el('div');t.textContent=(p.title||'Видео')+' · @'+(p.handle||'user');r.append(v,t);r.onclick=()=>{showScreen('home');const i=posts.findIndex(x=>x.id===p.id);feed.children[i]?.scrollIntoView({behavior:'smooth'})};out.append(r)})};
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!uid)return;if(f.size>50e6){say('Файл больше 50 МБ');return}try{say('Загружаем видео…');const body=new FormData();body.append('file',f);body.append('upload_preset',UPLOAD_PRESET);const r=await fetch('https://api.cloudinary.com/v1_1/'+CLOUD_NAME+'/video/upload',{method:'POST',body}),j=await r.json();if(!r.ok)throw Error(j.error?.message||'Ошибка загрузки');await addDoc(collection(db,'videos'),{url:j.secure_url,title:$('#caption').value.trim()||f.name.slice(0,100),uid,handle:profile.handle,created:serverTimestamp()});$('#caption').value='';await load();showScreen('home');feed.scrollTo({top:0,behavior:'smooth'});say('Видео опубликовано')}catch(x){say('Ошибка: '+x.message)}};
+async function loadProfile(){const mine=posts.filter(p=>p.uid===uid);$('#myVideos').textContent=mine.length;$('#mySaved').textContent=favorites.size;$('#myLikes').textContent='—';$('#profileName').textContent=profile.name;$('#profileHandle').textContent='@'+profile.handle;$('#avatar').textContent=(profile.name[0]||'P').toUpperCase();const list=$('#myVideoList');list.replaceChildren();mine.forEach(p=>{const r=el('div','result'),v=el('video');v.src=p.url;v.muted=true;const t=el('div');t.textContent=p.title||'Видео';r.append(v,t);list.append(r)});if(!mine.length)list.append(el('div','empty','У тебя пока нет опубликованных видео.'))}
+$('#editProfile').onclick=()=>{$('#nameInput').value=profile.name;$('#handleInput').value=profile.handle;$('#bioInput').value=profile.bio;$('#editDialog').showModal()};$('#cancelEdit').onclick=()=>$('#editDialog').close();$('#saveProfile').onclick=async()=>{profile={name:$('#nameInput').value.trim()||'Пользователь Pirtok',handle:$('#handleInput').value.trim().replace(/^@/,'').replace(/[^a-zA-Z0-9_]/g,'').slice(0,24)||'user',bio:$('#bioInput').value.trim()};try{await setDoc(doc(db,'users',uid,'profile','main'),profile);$('#editDialog').close();loadProfile()}catch(e){say(e.message)}};
+$('#darkMode').onchange=()=>document.body.classList.toggle('light',!$('#darkMode').checked);$('#autoplay').onchange=()=>{if(!$('#autoplay').checked)document.querySelectorAll('#feed video').forEach(v=>v.pause())};$('#dataSaver').onchange=()=>document.querySelectorAll('#feed video').forEach(v=>v.preload=$('#dataSaver').checked?'none':'metadata');$('#language').onchange=()=>say($('#language').value==='en'?'English interface labels are partially available':'Язык: русский');$('#signOut').onclick=async()=>{say('Переподключение…');location.reload()};
+try{const app=initializeApp(firebaseConfig);db=getFirestore(app);uid=(await signInAnonymously(getAuth(app))).user.uid;const [p,f,s]=await Promise.all([getDoc(doc(db,'users',uid,'profile','main')),getDocs(collection(db,'users',uid,'favorites')),getDocs(collection(db,'users',uid,'following'))]);if(p.exists())profile={...profile,...p.data()};f.forEach(x=>favorites.add(x.id));s.forEach(x=>following.add(x.id));await load()}catch(e){say('Не удалось подключиться: '+e.message);feed.replaceChildren(el('div','empty','Проверь подключение к Firebase и правила доступа Firestore.'))}
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
