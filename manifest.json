@@ -1,0 +1,12 @@
+{
+  "background_color": "#ffffff",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "nokium10-dot.github",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "nokium10-dot.github",
+  "start_url": "/",
+  "theme_color": "#ffffff",
+  "id": "pirtok"
+}
