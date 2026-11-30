@@ -299,7 +299,10 @@ private fun PirtokApp() {
                                     status = "Профиль сохранён"
                                 } catch (e: Exception) { status = "Ошибка сохранения: ${e.localizedMessage}" }
                             }
-                        }, onAvatar = { avatarPicker.launch("image/*") }, modifier = Modifier.fillMaxSize())
+                        }, onAvatar = { avatarPicker.launch("image/*") },
+                            onFavorites = { page = "favorites" }, onHistory = { page = "history" },
+                            onMessages = { page = "messages" }, onSettings = { page = "settings" },
+                            modifier = Modifier.fillMaxSize())
                         "notifications" -> SimpleListScreen("Уведомления", notificationItems.map { it.second }, Modifier.fillMaxSize())
                         "messages" -> MessagesScreen(chatItems, onOpen = { id, title -> selectedChat = id; selectedChatName = title; page = "chat" }, modifier = Modifier.fillMaxSize())
                         "chat" -> ChatScreen(uid, selectedChat, selectedChatName, db, Modifier.fillMaxSize())
@@ -549,7 +552,9 @@ private fun CommentsDialog(post: VideoPost, uid: String, db: FirebaseFirestore, 
 @Composable
 private fun ProfileScreen(
     profile: UserProfile, ownPosts: List<VideoPost>, uid: String,
-    onSave: (UserProfile) -> Unit, onAvatar: () -> Unit, modifier: Modifier = Modifier
+    onSave: (UserProfile) -> Unit, onAvatar: () -> Unit,
+    onFavorites: () -> Unit, onHistory: () -> Unit, onMessages: () -> Unit, onSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var name by remember(profile.name) { mutableStateOf(profile.name) }
     var handle by remember(profile.handle) { mutableStateOf(profile.handle) }
@@ -577,6 +582,14 @@ private fun ProfileScreen(
         Spacer(Modifier.height(20.dp))
         Text("@${profile.handle}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("${ownPosts.size} видео · ID: ${uid.take(8)}", color = Muted)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onFavorites, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Bookmark, null); Text("Избранное") }
+            OutlinedButton(onClick = onHistory, modifier = Modifier.weight(1f)) { Icon(Icons.Default.History, null); Text("История") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onMessages, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Chat, null); Text("Сообщения") }
+            OutlinedButton(onClick = onSettings, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Settings, null); Text("Настройки") }
+        }
         ownPosts.forEach { Text(it.title, color = Color.White, modifier = Modifier.padding(vertical = 6.dp)) }
     }
 }
