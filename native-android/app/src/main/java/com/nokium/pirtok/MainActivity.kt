@@ -520,7 +520,7 @@ private fun VideoCard(
                 scope.launch {
                     if (liked) ref.delete() else {
                         ref.set(mapOf("at" to FieldValue.serverTimestamp()))
-                        if (post.uid.isNotBlank() && post.uid != uid) createNotification(db, post.uid, "Ваше видео понравилось пользователю @${myHandle}")
+                        if (post.uid.isNotBlank() && post.uid != uid) createNotification(db, post.uid, uid, "Ваше видео понравилось пользователю @${myHandle}")
                     }
                 }
             }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.Black.copy(alpha = .5f),
