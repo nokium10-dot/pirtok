@@ -579,9 +579,9 @@ private fun CommentsDialog(post: VideoPost, uid: String, db: FirebaseFirestore, 
                     try {
                         db.collection("videos").document(post.id).collection("comments").add(mapOf(
                             "uid" to uid, "name" to (FirebaseAuth.getInstance().currentUser?.displayName ?: "Пользователь"),
-                            "text" to message.take(1000), "created" to FieldValue.serverTimestamp()
+                            "text" to message.take(200), "created" to FieldValue.serverTimestamp()
                         )).await()
-                        if (post.uid != uid) createNotification(db, post.uid, "Новое сообщение к вашему видео")
+                        if (post.uid != uid) createNotification(db, post.uid, uid, "Новое сообщение к вашему видео")
                         text = ""
                     } catch (_: Exception) { }
                 }
@@ -719,10 +719,10 @@ private fun SettingsScreen(status: String, signedIn: Boolean, onLogout: () -> Un
     }
 }
 
-private suspend fun createNotification(db: FirebaseFirestore, targetUid: String, text: String) {
+private suspend fun createNotification(db: FirebaseFirestore, targetUid: String, fromUid: String, text: String) {
     if (targetUid.isBlank()) return
     db.collection("users").document(targetUid).collection("notifications").add(mapOf(
-        "text" to text, "at" to FieldValue.serverTimestamp(), "read" to false
+        "text" to text, "fromUid" to fromUid, "at" to FieldValue.serverTimestamp(), "read" to false
     )).await()
 }
 
