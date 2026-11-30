@@ -4,6 +4,7 @@ Native Android client built with Kotlin, Jetpack Compose and Media3. It connects
 ## Stable app identity
 - Application ID: `com.nokium.pirtok`
 - First native release: `3.0.0`, versionCode `30`
+- Current feature build: `3.1.0`, versionCode `31`
 - Keep the application ID and signing key unchanged for every future release. Increase versionCode for each update.
 
 ## First release signing setup
