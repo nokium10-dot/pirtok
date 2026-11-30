@@ -189,6 +189,16 @@ private fun Feed(posts: List<VideoPost>, uid: String, status: String, modifier: 
 
 @Composable
 private fun VideoCard(post: VideoPost, uid: String, db: FirebaseFirestore) {
+    val context = LocalContext.current
+    val player = remember(post.id) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(post.url))
+            repeatMode = Player.REPEAT_MODE_ONE
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
     var liked by remember(post.id) { mutableStateOf(false) }
     var likeCount by remember(post.id) { mutableIntStateOf(0) }
     var showComments by remember(post.id) { mutableStateOf(false) }
@@ -205,15 +215,11 @@ private fun VideoCard(post: VideoPost, uid: String, db: FirebaseFirestore) {
                     PlayerView(ctx).apply {
                         useController = false
                         resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        player = ExoPlayer.Builder(ctx).build().also { exo ->
-                            exo.setMediaItem(MediaItem.fromUri(post.url))
-                            exo.repeatMode = Player.REPEAT_MODE_ONE
-                            exo.prepare()
-                            exo.playWhenReady = true
-                        }
-                        setOnClickListener { if (player?.isPlaying == true) player?.pause() else player?.play() }
+                        this.player = player
+                        setOnClickListener { if (player.isPlaying) player.pause() else player.play() }
                     }
                 },
+                update = { it.player = player },
                 modifier = Modifier.fillMaxSize()
             )
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = .48f)).padding(16.dp)) {
