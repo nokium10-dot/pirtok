@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Send
@@ -477,6 +479,7 @@ private fun VideoCard(
     }
     var liked by remember(post.id) { mutableStateOf(false) }
     var saved by remember(post.id) { mutableStateOf(false) }
+    var following by remember(post.uid) { mutableStateOf(false) }
     var likeCount by remember(post.id) { mutableIntStateOf(0) }
     var showComments by remember(post.id) { mutableStateOf(false) }
     DisposableEffect(post.id, uid) {
@@ -485,7 +488,11 @@ private fun VideoCard(
         val count = likes.addSnapshotListener { snap, _ -> likeCount = snap?.size() ?: 0 }
         val fav = db.collection("users").document(uid).collection("favorites").document(post.id)
             .addSnapshotListener { snap, _ -> saved = snap?.exists() == true }
-        onDispose { mine.remove(); count.remove(); fav.remove() }
+        val follow = if (post.uid.isNotBlank() && post.uid != uid) {
+            db.collection("users").document(uid).collection("following").document(post.uid)
+                .addSnapshotListener { snap, _ -> following = snap?.exists() == true }
+        } else null
+        onDispose { mine.remove(); count.remove(); fav.remove(); follow?.remove() }
     }
     Box(modifier.background(Color.Black)) {
         AndroidView(factory = { ctx ->
@@ -529,6 +536,19 @@ private fun VideoCard(
                 Icon(Icons.Default.Bookmark, null)
             }
             if (post.uid.isNotBlank() && post.uid != uid) {
+                Spacer(Modifier.height(8.dp))
+                FilledTonalIconButton(onClick = {
+                    val ref = db.collection("users").document(uid).collection("following").document(post.uid)
+                    scope.launch {
+                        if (following) ref.delete() else {
+                            ref.set(mapOf("at" to FieldValue.serverTimestamp()))
+                            createNotification(db, post.uid, uid, "На вас подписался пользователь @$myHandle")
+                        }
+                    }
+                }, colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = if (following) Accent else Color.White)) {
+                    Icon(if (following) Icons.Default.PersonRemove else Icons.Default.PersonAdd, contentDescription = "Подписка")
+                }
+                Spacer(Modifier.height(8.dp))
                 Spacer(Modifier.height(8.dp))
                 FilledTonalIconButton(onClick = { onMessage(post.uid, post.handle) }) {
                     Icon(Icons.Default.Send, contentDescription = "Написать автору")
