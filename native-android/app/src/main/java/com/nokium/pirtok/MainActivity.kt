@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -228,6 +229,29 @@ private fun PirtokApp() {
         }
     }
 
+    val startChat: (String, String) -> Unit = { targetUid, targetHandle ->
+        if (targetUid.isNotBlank() && targetUid != uid) scope.launch {
+            try {
+                val chatId = listOf(uid, targetUid).sorted().joinToString("_")
+                db.collection("chats").document(chatId).set(
+                    mapOf("participants" to listOf(uid, targetUid), "updatedAt" to FieldValue.serverTimestamp()),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
+                db.collection("users").document(uid).collection("chats").document(chatId).set(
+                    mapOf("title" to "@$targetHandle", "otherUid" to targetUid, "at" to FieldValue.serverTimestamp()),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
+                db.collection("users").document(targetUid).collection("chats").document(chatId).set(
+                    mapOf("title" to "@${profile.handle}", "otherUid" to uid, "at" to FieldValue.serverTimestamp()),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
+                selectedChat = chatId
+                selectedChatName = "@$targetHandle"
+                page = "chat"
+            } catch (e: Exception) { status = "Не удалось открыть диалог: ${e.localizedMessage}" }
+        }
+    }
+
     val visiblePosts = when (page) {
         "favorites" -> posts.filter { favoriteIds.contains(it.id) }
         "history" -> historyIds.mapNotNull { id -> posts.find { it.id == id } }
@@ -282,11 +306,11 @@ private fun PirtokApp() {
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (page) {
                         "home", "following", "favorites", "history" -> Feed(visiblePosts, uid, status, db, Modifier.fillMaxSize(), profile.handle,
-                            onProfile = { page = "profile" })
+                            onProfile = { page = "profile" }, onMessage = startChat)
                         "search" -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти видео или автора") }, singleLine = true)
                             Spacer(Modifier.height(8.dp))
-                            Feed(visiblePosts, uid, status, db, Modifier.weight(1f), profile.handle, onProfile = { page = "profile" })
+                            Feed(visiblePosts, uid, status, db, Modifier.weight(1f), profile.handle, onProfile = { page = "profile" }, onMessage = startChat)
                         }
                         "profile" -> ProfileScreen(profile, posts.filter { it.uid == uid }, uid, onSave = { updated ->
                             scope.launch {
@@ -397,7 +421,7 @@ private fun Feed(
     } else {
         val pagerState = rememberPagerState(pageCount = { posts.size })
         VerticalPager(state = pagerState, modifier = modifier.fillMaxSize()) { index ->
-            VideoCard(posts[index], uid, db, Modifier.fillMaxSize(), pagerState.currentPage == index, myHandle, onProfile)
+            VideoCard(posts[index], uid, db, Modifier.fillMaxSize(), pagerState.currentPage == index, myHandle, onProfile, onMessage)
         }
     }
 }
@@ -491,6 +515,12 @@ private fun VideoCard(
                 scope.launch { if (saved) ref.delete() else ref.set(mapOf("at" to FieldValue.serverTimestamp(), "videoId" to post.id)) }
             }, colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = if (saved) Accent else Color.White)) {
                 Icon(Icons.Default.Bookmark, null)
+            }
+            if (post.uid.isNotBlank() && post.uid != uid) {
+                Spacer(Modifier.height(8.dp))
+                FilledTonalIconButton(onClick = { onMessage(post.uid, post.handle) }) {
+                    Icon(Icons.Default.Send, contentDescription = "Написать автору")
+                }
             }
         }
     }
