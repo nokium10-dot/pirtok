@@ -596,6 +596,7 @@ private fun ProfileScreen(
     var name by remember(profile.name) { mutableStateOf(profile.name) }
     var handle by remember(profile.handle) { mutableStateOf(profile.handle) }
     var bio by remember(profile.bio) { mutableStateOf(profile.bio) }
+    var coverColor by remember(profile.coverColor) { mutableLongStateOf(profile.coverColor) }
     Column(modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
         Text("Мой профиль", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -608,13 +609,22 @@ private fun ProfileScreen(
                 TextButton(onClick = onAvatar) { Text("Изменить фото") }
             }
         }
+        Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp)).background(Color(coverColor))) {
+            Text("Обложка профиля", Modifier.align(Alignment.Center), color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Text("Цвет обложки", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(0xFF15343B, 0xFF26365F, 0xFF512E5F, 0xFF68452D, 0xFF30343B).forEach { color ->
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(color)).clickable { coverColor = color })
+            }
+        }
         Text("Настройка профиля", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(handle, { handle = it }, Modifier.fillMaxWidth(), label = { Text("Имя пользователя") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("О себе") }, minLines = 3)
-        Button(onClick = { onSave(profile.copy(name = name.trim(), handle = handle.trim().removePrefix("@"), bio = bio.trim())) },
+        Button(onClick = { onSave(profile.copy(name = name.trim(), handle = handle.trim().removePrefix("@"), bio = bio.trim(), coverColor = coverColor)) },
             Modifier.fillMaxWidth().padding(top = 12.dp), enabled = name.isNotBlank() && handle.isNotBlank()) { Text("Сохранить профиль") }
         Spacer(Modifier.height(20.dp))
         Text("@${profile.handle}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
