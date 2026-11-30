@@ -1,12 +1,14 @@
 {
-  "background_color": "#ffffff",
+  "id": "pirtok",
+  "name": "Pirtok",
+  "short_name": "Pirtok",
+  "description": "Короткие видео и авторы",
+  "lang": "ru",
   "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "name": "nokium10-dot.github",
-  "orientation": "any",
-  "scope": "/",
-  "short_name": "nokium10-dot.github",
-  "start_url": "/",
-  "theme_color": "#ffffff",
-  "id": "pirtok"
+  "orientation": "portrait",
+  "background_color": "#080b12",
+  "theme_color": "#080b12"
 }
