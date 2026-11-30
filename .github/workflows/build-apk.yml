@@ -8,6 +8,7 @@ on:
       - 'manifest.json'
       - 'package.json'
       - 'capacitor.config.json'
+      - 'www/**'
       - '.github/workflows/build-apk.yml'
 jobs:
   build:
