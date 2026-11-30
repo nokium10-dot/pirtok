@@ -1,0 +1,14 @@
+{
+  "id": "pirtok",
+  "name": "Pirtok",
+  "short_name": "Pirtok",
+  "description": "Короткие видео и авторы",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080b12",
+  "theme_color": "#080b12"
+}
