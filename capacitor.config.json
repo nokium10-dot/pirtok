@@ -1,0 +1,8 @@
+{
+  "appId": "com.nokium.pirtok",
+  "appName": "Pirtok",
+  "webDir": ".",
+  "server": {
+    "androidScheme": "https"
+  }
+}
