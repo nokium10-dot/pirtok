@@ -19,3 +19,36 @@ Keep a secure backup of the keystore and passwords. Losing the signing key preve
 
 ## First migration milestone
 Firebase anonymous authentication, live Firestore video feed, Cloudinary upload, basic search, profile shell and live like counts. Comments, follows, history, notifications and the remaining profile/settings features will be migrated next.
+
+
+## Version 3.1.0 features
+- Compact floating bottom navigation.
+- Media3 seek bar with elapsed/total time and tap-to-pause.
+- Email/password registration and sign-in (Firebase Authentication).
+- Google sign-in UI and Firebase credential flow.
+- Editable display name, handle, bio and avatar upload.
+- Comments, likes, follows, favorites and watch history.
+- Notifications for likes, comments and new followers.
+- Direct-message threads stored in Firestore.
+
+## Google sign-in setup
+1. In Firebase Console, open Authentication -> Sign-in method and enable Google.
+2. Configure the Android app OAuth client for package `com.nokium.pirtok` and the SHA-1/SHA-256 fingerprints of the release signing key.
+3. Create or locate the OAuth **Web application** client ID in Google Cloud credentials.
+4. Add a GitHub Actions repository secret named `PIRTOK_GOOGLE_WEB_CLIENT_ID` containing that Web client ID.
+5. Run the native APK workflow again.
+
+Email/password registration works without the Google secret. Google sign-in displays a setup message until the secret is configured and the Firebase provider is enabled.
+
+## Firestore collections used by 3.1.0
+- `users/{uid}`: profile fields.
+- `users/{uid}/following/{targetUid}`
+- `users/{uid}/favorites/{videoId}`
+- `users/{uid}/history/{videoId}`
+- `users/{uid}/notifications/{notificationId}`
+- `users/{uid}/chats/{chatId}`
+- `videos/{videoId}/likes/{uid}`
+- `videos/{videoId}/comments/{commentId}`
+- `chats/{chatId}/messages/{messageId}`
+
+Firestore security rules must allow authenticated users to read/write only their own profile subcollections, and allow chat participants to read/write their chat. Do not enable public unrestricted writes.
