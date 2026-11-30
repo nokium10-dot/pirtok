@@ -443,7 +443,7 @@ private fun Feed(
 @Composable
 private fun VideoCard(
     post: VideoPost, uid: String, db: FirebaseFirestore, modifier: Modifier = Modifier,
-    isActive: Boolean = true, myHandle: String, onProfile: () -> Unit
+    isActive: Boolean = true, myHandle: String, onProfile: () -> Unit, onMessage: (String, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
