@@ -1,0 +1,38 @@
+name: Build Pirtok unsigned IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipa.yml'
+      - 'www/**'
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install && npm install @capacitor/ios@^7
+      - name: Generate iOS project
+        run: npx cap add ios && npx cap sync ios
+      - name: Build without signing
+        working-directory: ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry pirtok-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pirtok-ios-unsigned
+          path: pirtok-unsigned.ipa
+          if-no-files-found: error
