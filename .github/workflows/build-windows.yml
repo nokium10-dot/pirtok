@@ -1,0 +1,115 @@
+name: Build Pirtok Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop.html'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y nsis python3-pil
+      - name: Prepare app
+        run: |
+          mkdir -p app/build && cp desktop.html app/index.html && cd app
+          /usr/bin/python3 - <<'EOF'
+          from PIL import Image, ImageDraw
+          im = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
+          d = ImageDraw.Draw(im)
+          d.rectangle((0, 0, 255, 255), fill='#080B12')
+          for dx, c in ((9, '#FF3B5C'), (-9, '#25D9C2'), (0, '#FFFFFF')):
+              d.polygon([(90 + dx, 70), (195 + dx, 128), (90 + dx, 186)], fill=c)
+          im.save('build/icon.png')
+          im.save('build/icon.ico', sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+          EOF
+          cat > main.js <<'EOF'
+          const { app, BrowserWindow, shell, Menu } = require('electron');
+          const path = require('path');
+          if (!app.requestSingleInstanceLock()) app.quit();
+          let win;
+          app.whenReady().then(() => {
+            Menu.setApplicationMenu(null);
+            win = new BrowserWindow({ width: 1280, height: 820, minWidth: 900, minHeight: 600, backgroundColor: '#080B12',
+              webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+            win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
+            win.loadFile(path.join(__dirname, 'index.html'));
+          });
+          app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+          app.on('window-all-closed', () => app.quit());
+          EOF
+          cat > package.json <<'EOF'
+          { "name": "pirtok", "productName": "Pirtok", "version": "1.0.0", "description": "Pirtok", "author": "nokium", "main": "main.js",
+            "build": { "appId": "com.nokium.pirtok.desktop", "files": ["main.js", "index.html"],
+              "win": { "signAndEditExecutable": false } } }
+          EOF
+          cat > setup.nsi <<'EOF'
+          Unicode true
+          !include "MUI2.nsh"
+          !include "x64.nsh"
+          Name "Pirtok"
+          OutFile "Pirtok-Setup.exe"
+          InstallDir "$LOCALAPPDATA\Programs\Pirtok"
+          RequestExecutionLevel user
+          SetCompressor /SOLID lzma
+          !define MUI_ICON "build/icon.ico"
+          !define MUI_UNICON "build/icon.ico"
+          !define MUI_FINISHPAGE_RUN "$INSTDIR\Pirtok.exe"
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+          !insertmacro MUI_LANGUAGE "Russian"
+          !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Pirtok"
+          Section
+            SetOutPath "$INSTDIR"
+            ${If} ${RunningX64}
+              File /r "dist/win-unpacked/*.*"
+            ${Else}
+              File /r "dist/win-ia32-unpacked/*.*"
+            ${EndIf}
+            File "build/icon.ico"
+            WriteUninstaller "$INSTDIR\Uninstall.exe"
+            CreateShortcut "$DESKTOP\Pirtok.lnk" "$INSTDIR\Pirtok.exe" "" "$INSTDIR\icon.ico"
+            CreateShortcut "$SMPROGRAMS\Pirtok.lnk" "$INSTDIR\Pirtok.exe" "" "$INSTDIR\icon.ico"
+            WriteRegStr HKCU "${UNKEY}" "DisplayName" "Pirtok"
+            WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+          SectionEnd
+          Section "Uninstall"
+            Delete "$DESKTOP\Pirtok.lnk"
+            Delete "$SMPROGRAMS\Pirtok.lnk"
+            RMDir /r "$INSTDIR\locales"
+            RMDir /r "$INSTDIR\resources"
+            RMDir /r "$INSTDIR\swiftshader"
+            Delete "$INSTDIR\*.dll"
+            Delete "$INSTDIR\*.pak"
+            Delete "$INSTDIR\*.bin"
+            Delete "$INSTDIR\*.dat"
+            Delete "$INSTDIR\*.json"
+            Delete "$INSTDIR\LICENSE*"
+            Delete "$INSTDIR\Pirtok.exe"
+            Delete "$INSTDIR\icon.ico"
+            Delete "$INSTDIR\Uninstall.exe"
+            RMDir "$INSTDIR"
+            DeleteRegKey HKCU "${UNKEY}"
+          SectionEnd
+          EOF
+      - name: Build installer
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund -D electron@22.3.27 electron-builder@24.13.3
+          npx electron-builder --win --dir --x64 --ia32 --publish never
+          makensis -V2 setup.nsi
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop --title "Pirtok для Windows" --notes "Windows 7-11, 32 и 64 бита"
+          gh release upload desktop app/Pirtok-Setup.exe --clobber
