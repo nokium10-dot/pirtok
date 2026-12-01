@@ -40,6 +40,7 @@ internal object Prefs {
     var muted by mutableStateOf(false)
     var speed by mutableFloatStateOf(1f)
     var hidden by mutableStateOf(setOf<String>())
+    val viewed = mutableSetOf<String>()
     private fun store(c: Context) = c.getSharedPreferences("pirtok", Context.MODE_PRIVATE)
     fun load(c: Context) = store(c).let {
         autoScroll = it.getBoolean("auto", false); cleanScreen = it.getBoolean("clean", false)
@@ -113,19 +114,28 @@ internal fun VideoGrid(urls: List<String>, modifier: Modifier = Modifier, onOpen
 }
 
 @Composable
-internal fun AuthorScreen(handle: String, urls: List<String>, canFollow: Boolean, following: Boolean,
-                          onFollow: () -> Unit, onMessage: () -> Unit, onBack: () -> Unit, onOpen: (Int) -> Unit) {
+internal fun AuthorScreen(urls: List<String>, repostUrls: List<String>, canFollow: Boolean, following: Boolean,
+                          header: @Composable () -> Unit, onFollow: () -> Unit, onMessage: () -> Unit, onBlock: () -> Unit,
+                          onBack: () -> Unit, onOpen: (Int, Boolean) -> Unit) {
+    var reposts by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack) { Text("← Назад") }
-        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("@$handle", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Видео в ленте: ${urls.size}", color = Color.Gray, fontSize = 12.sp)
-            if (canFollow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onFollow) { Text(if (following) "Отписаться" else "Подписаться") }
-                OutlinedButton(onClick = onMessage) { Text("Написать") }
-            }
+        header()
+        if (canFollow) Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onFollow) { Text(if (following) "Отписаться" else "Подписаться") }
+            OutlinedButton(onClick = onMessage) { Text("Написать") }
+            TextButton(onClick = onBlock) { Text("Блок") }
         }
-        VideoGrid(urls, Modifier.weight(1f), onOpen)
+        VideoTabs(reposts) { reposts = it }
+        VideoGrid(if (reposts) repostUrls else urls, Modifier.weight(1f)) { onOpen(it, reposts) }
+    }
+}
+
+@Composable
+internal fun VideoTabs(reposts: Boolean, onSelect: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        TextButton(onClick = { onSelect(false) }) { Text("Видео", color = if (!reposts) Color.White else Color.Gray) }
+        TextButton(onClick = { onSelect(true) }) { Text("Репосты", color = if (reposts) Color.White else Color.Gray) }
     }
 }
 
