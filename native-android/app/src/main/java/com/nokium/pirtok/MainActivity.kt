@@ -1,6 +1,19 @@
 package com.nokium.pirtok
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -102,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 .build()
             FirebaseApp.initializeApp(this, options)
         }
+        Prefs.load(this)
         setContent { PirtokApp() }
     }
 }
@@ -131,14 +145,21 @@ private fun PirtokApp() {
     var notificationItems by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var chatItems by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
+    var pendingVideo by remember { mutableStateOf<Uri?>(null) }
+    var authorUid by remember { mutableStateOf("") }
+    var watchIndex by remember { mutableIntStateOf(0) }
+
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && uid.isNotBlank()) scope.launch {
+        pendingVideo = uri
+    }
+    val publish: (Uri, String) -> Unit = { uri, caption ->
+        if (uid.isNotBlank() && !uploadBusy) scope.launch {
             uploadBusy = true
             status = "Загружаем видео…"
             try {
                 val uploadedUrl = uploadToCloudinary(context, uri, "video")
                 db.collection("videos").add(
-                    mapOf("url" to uploadedUrl, "title" to (fileName(context, uri) ?: "Видео").take(100),
+                    mapOf("url" to uploadedUrl, "title" to caption.ifBlank { fileName(context, uri) ?: "Видео" }.take(180),
                         "uid" to uid, "handle" to profile.handle,
                         "created" to FieldValue.serverTimestamp())
                 ).await()
@@ -258,12 +279,20 @@ private fun PirtokApp() {
         }
     }
 
+    val openAuthor: (VideoPost) -> Unit = { post ->
+        if (post.uid == uid) page = "profile" else { authorUid = post.uid; page = "author" }
+    }
+    val shown = posts.filter { it.id !in Prefs.hidden }
+    BackHandler(enabled = page != "home") {
+        page = when (page) { "chat" -> "messages"; "watch" -> if (authorUid == uid) "profile" else "author"; else -> "home" }
+    }
+
     val visiblePosts = when (page) {
-        "favorites" -> posts.filter { favoriteIds.contains(it.id) }
+        "favorites" -> shown.filter { favoriteIds.contains(it.id) }
         "history" -> historyIds.mapNotNull { id -> posts.find { it.id == id } }
-        "following" -> posts.filter { followingIds.contains(it.uid) }
-        "search" -> posts.filter { it.title.contains(search, true) || it.handle.contains(search, true) }
-        else -> posts
+        "following" -> shown.filter { followingIds.contains(it.uid) }
+        "search" -> shown.filter { it.title.contains(search, true) || it.handle.contains(search, true) }
+        else -> shown
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
@@ -303,6 +332,11 @@ private fun PirtokApp() {
         } else {
             Scaffold(
                 containerColor = Ink,
+                bottomBar = {
+                    if (page != "chat") BottomBar(page) { next ->
+                        if (next == "upload") videoPicker.launch("video/*") else page = next
+                    }
+                },
                 topBar = {
                     CenterAlignedTopAppBar(
                         title = { Text(if (page == "chat") selectedChatName else "Pirtok", fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp) },
@@ -312,19 +346,32 @@ private fun PirtokApp() {
                             if (page == "home" || page == "following") {
                                 TextButton(onClick = { page = "home" }) { Text("Для вас", color = if (page == "home") Accent else Muted) }
                                 TextButton(onClick = { page = "following" }) { Text("Подписки", color = if (page == "following") Accent else Muted) }
-                            } else Text("3.1", color = Accent, modifier = Modifier.padding(end = 18.dp))
+                            }
                         }
                     )
                 }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (page) {
-                        "home", "following", "favorites", "history" -> Feed(visiblePosts, uid, status, db, Modifier.fillMaxSize(), profile.handle,
-                            onProfile = { page = "profile" }, onMessage = startChat)
+                        "home", "following", "favorites", "history" -> key(page) { Feed(visiblePosts, uid, status, db, Modifier.fillMaxSize(), profile.handle,
+                            onProfile = openAuthor, onMessage = startChat) }
+                        "author" -> {
+                            val list = posts.filter { it.uid == authorUid }
+                            val handle = list.firstOrNull()?.handle ?: "user"
+                            AuthorScreen(handle, list.map { it.url }, authorUid != uid, authorUid in followingIds,
+                                onFollow = {
+                                    val ref = db.collection("users").document(uid).collection("following").document(authorUid)
+                                    if (authorUid in followingIds) ref.delete() else ref.set(mapOf("at" to FieldValue.serverTimestamp()))
+                                },
+                                onMessage = { startChat(authorUid, handle) }, onBack = { page = "home" },
+                                onOpen = { watchIndex = it; page = "watch" })
+                        }
+                        "watch" -> Feed(posts.filter { it.uid == authorUid }, uid, status, db, Modifier.fillMaxSize(), profile.handle,
+                            onProfile = openAuthor, onMessage = startChat, initialPage = watchIndex)
                         "search" -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти видео или автора") }, singleLine = true)
                             Spacer(Modifier.height(8.dp))
-                            Feed(visiblePosts, uid, status, db, Modifier.weight(1f), profile.handle, onProfile = { page = "profile" }, onMessage = startChat)
+                            Feed(visiblePosts, uid, status, db, Modifier.weight(1f), profile.handle, onProfile = openAuthor, onMessage = startChat)
                         }
                         "profile" -> ProfileScreen(profile, posts.filter { it.uid == uid }, uid, onSave = { updated ->
                             scope.launch {
@@ -340,6 +387,7 @@ private fun PirtokApp() {
                         }, onAvatar = { avatarPicker.launch("image/*") },
                             onFavorites = { page = "favorites" }, onHistory = { page = "history" },
                             onMessages = { page = "messages" }, onSettings = { page = "settings" },
+                            onOpenVideo = { authorUid = uid; watchIndex = it; page = "watch" },
                             modifier = Modifier.fillMaxSize())
                         "notifications" -> SimpleListScreen("Уведомления", notificationItems.map { it.second }, Modifier.fillMaxSize())
                         "messages" -> MessagesScreen(chatItems, onOpen = { id, title -> selectedChat = id; selectedChatName = title; page = "chat" }, modifier = Modifier.fillMaxSize())
@@ -348,19 +396,16 @@ private fun PirtokApp() {
                             auth.signOut(); GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
                             uid = ""; page = "home"
                         }, onGuestUpgrade = { showAuth = true }, modifier = Modifier.fillMaxSize())
-                        else -> Feed(posts, uid, status, db, Modifier.fillMaxSize(), profile.handle, onProfile = { page = "profile" }, onMessage = startChat)
+                        else -> Feed(posts, uid, status, db, Modifier.fillMaxSize(), profile.handle, onProfile = openAuthor, onMessage = startChat)
                     }
-                    if (page != "chat") FloatingBar(page, onSelect = { next ->
-                        when (next) {
-                            "upload" -> videoPicker.launch("video/*")
-                            else -> page = next
-                        }
-                    }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
                     if (status.isNotBlank() && page != "home" && page != "following") {
                         Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp))
                     }
                 }
             }
+        }
+        pendingVideo?.let { uri ->
+            CaptionDialog(onPublish = { pendingVideo = null; publish(uri, it) }, onCancel = { pendingVideo = null })
         }
     }
 }
@@ -401,25 +446,26 @@ private fun AuthScreen(
 }
 
 @Composable
-private fun FloatingBar(page: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun BottomBar(page: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("home", Icons.Default.Home, "Лента"),
         Triple("search", Icons.Default.Search, "Поиск"),
         Triple("upload", Icons.Default.Add, "Создать"),
-        Triple("notifications", Icons.Default.Notifications, "Оповещения"),
+        Triple("notifications", Icons.Default.Notifications, "Входящие"),
         Triple("profile", Icons.Default.Person, "Профиль")
     )
-    Row(modifier.height(58.dp).clip(RoundedCornerShape(30.dp)).background(Panel.copy(alpha = .96f))
-        .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().height(52.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         items.forEach { (key, icon, label) ->
             val selected = page == key || (key == "home" && page in listOf("following", "favorites", "history"))
-            Column(Modifier.width(54.dp).fillMaxHeight().clip(RoundedCornerShape(20.dp))
-                .background(if (selected) Accent.copy(alpha = .16f) else Color.Transparent)
-                .clickable { onSelect(key) }.padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                Icon(icon, contentDescription = label, tint = if (selected) Accent else Color.White, modifier = Modifier.size(20.dp))
-                Text(label, fontSize = 8.sp, color = if (selected) Accent else Muted, maxLines = 1)
+            Column(Modifier.weight(1f).fillMaxHeight().clickable { onSelect(key) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                if (key == "upload") Box(Modifier.size(44.dp, 30.dp).clip(RoundedCornerShape(10.dp)).background(Color.White),
+                    contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, tint = Ink) }
+                else {
+                    Icon(icon, contentDescription = label, tint = if (selected) Color.White else Muted, modifier = Modifier.size(24.dp))
+                    Text(label, fontSize = 10.sp, color = if (selected) Color.White else Muted, maxLines = 1)
+                }
             }
         }
     }
@@ -428,14 +474,18 @@ private fun FloatingBar(page: String, onSelect: (String) -> Unit, modifier: Modi
 @Composable
 private fun Feed(
     posts: List<VideoPost>, uid: String, status: String, db: FirebaseFirestore,
-    modifier: Modifier = Modifier, myHandle: String, onProfile: () -> Unit, onMessage: (String, String) -> Unit
+    modifier: Modifier = Modifier, myHandle: String, onProfile: (VideoPost) -> Unit, onMessage: (String, String) -> Unit,
+    initialPage: Int = 0
 ) {
     if (posts.isEmpty()) Box(modifier, contentAlignment = Alignment.Center) {
         Text(status.ifBlank { "Видео не найдены" }, color = Muted)
     } else {
-        val pagerState = rememberPagerState(pageCount = { posts.size })
-        VerticalPager(state = pagerState, modifier = modifier.fillMaxSize()) { index ->
-            VideoCard(posts[index], uid, db, Modifier.fillMaxSize(), pagerState.currentPage == index, myHandle, onProfile, onMessage)
+        val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, posts.lastIndex), pageCount = { posts.size })
+        val scope = rememberCoroutineScope()
+        VerticalPager(state = pagerState, modifier = modifier.fillMaxSize(), beyondViewportPageCount = 1,
+            key = { posts[it].id }) { index ->
+            VideoCard(posts[index], uid, db, Modifier.fillMaxSize(), pagerState.currentPage == index, myHandle, onProfile, onMessage,
+                onEnded = { if (index < posts.lastIndex) scope.launch { pagerState.animateScrollToPage(index + 1) } })
         }
     }
 }
@@ -443,7 +493,8 @@ private fun Feed(
 @Composable
 private fun VideoCard(
     post: VideoPost, uid: String, db: FirebaseFirestore, modifier: Modifier = Modifier,
-    isActive: Boolean = true, myHandle: String, onProfile: () -> Unit, onMessage: (String, String) -> Unit
+    isActive: Boolean = true, myHandle: String, onProfile: (VideoPost) -> Unit, onMessage: (String, String) -> Unit,
+    onEnded: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -457,16 +508,45 @@ private fun VideoCard(
     }
     var position by remember(post.id) { mutableFloatStateOf(0f) }
     var duration by remember(post.id) { mutableFloatStateOf(1f) }
-    LaunchedEffect(isActive) {
-        player.playWhenReady = isActive
-        if (isActive) {
+    var fast by remember(post.id) { mutableStateOf(false) }
+    var resumed by remember { mutableStateOf(true) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) resumed = false
+            if (event == Lifecycle.Event.ON_RESUME) resumed = true
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(isActive, resumed, player) {
+        if (isActive && resumed) {
             player.play()
             while (true) {
                 position = player.currentPosition.toFloat()
                 duration = player.duration.takeIf { it > 0 }?.toFloat() ?: 1f
-                delay(400)
+                delay(100)
             }
         } else player.pause()
+    }
+    LaunchedEffect(player, Prefs.speed, Prefs.muted, Prefs.autoScroll, fast) {
+        player.setPlaybackSpeed(if (fast) 2f else Prefs.speed)
+        player.volume = if (Prefs.muted) 0f else 1f
+        player.repeatMode = if (Prefs.autoScroll) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+    }
+    val ended by rememberUpdatedState(onEnded)
+    val active by rememberUpdatedState(isActive)
+    LaunchedEffect(isActive) {
+        if (isActive && player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && active) ended()
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
     }
     DisposableEffect(player) { onDispose { player.release() } }
     LaunchedEffect(isActive, post.id, uid) {
@@ -482,6 +562,27 @@ private fun VideoCard(
     var following by remember(post.uid) { mutableStateOf(false) }
     var likeCount by remember(post.id) { mutableIntStateOf(0) }
     var showComments by remember(post.id) { mutableStateOf(false) }
+    var commentCount by remember(post.id) { mutableIntStateOf(0) }
+    var heart by remember(post.id) { mutableStateOf(false) }
+    var confirmDelete by remember(post.id) { mutableStateOf(false) }
+    LaunchedEffect(heart) { if (heart) { delay(600); heart = false } }
+    val toggleLike: () -> Unit = {
+        val ref = db.collection("videos").document(post.id).collection("likes").document(uid)
+        scope.launch {
+            runCatching {
+                if (liked) ref.delete().await() else {
+                    ref.set(mapOf("at" to FieldValue.serverTimestamp())).await()
+                    if (post.uid.isNotBlank() && post.uid != uid) createNotification(db, post.uid, uid, "Ваше видео понравилось пользователю @$myHandle")
+                }
+            }
+        }
+    }
+    val doubleTap by rememberUpdatedState({ heart = true; if (!liked) toggleLike() })
+    DisposableEffect(post.id) {
+        val listener = db.collection("videos").document(post.id).collection("comments")
+            .addSnapshotListener { snap, _ -> commentCount = snap?.size() ?: 0 }
+        onDispose { listener.remove() }
+    }
     DisposableEffect(post.id, uid) {
         val likes = db.collection("videos").document(post.id).collection("likes")
         val mine = likes.document(uid).addSnapshotListener { snap, _ -> liked = snap?.exists() == true }
@@ -500,68 +601,62 @@ private fun VideoCard(
                 useController = false
                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 this.player = player
-                setOnClickListener { if (player.isPlaying) player.pause() else player.play() }
             }
         }, update = { it.player = player }, modifier = Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .background(Color.Black.copy(alpha = .55f)).padding(start = 16.dp, end = 82.dp, top = 12.dp, bottom = 100.dp)) {
-            Text("@${post.handle}", fontWeight = FontWeight.Bold, color = Color.White,
-                modifier = Modifier.clickable { onProfile() })
-            Text(post.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Slider(value = position.coerceIn(0f, duration.coerceAtLeast(1f)), onValueChange = {
-                position = it
-                player.seekTo(it.toLong())
-            }, valueRange = 0f..duration.coerceAtLeast(1f), modifier = Modifier.fillMaxWidth().height(28.dp))
-            Text("${formatTime(position.toLong())} / ${formatTime(duration.toLong())}", color = Color.White.copy(alpha = .8f), fontSize = 10.sp)
+        Box(Modifier.fillMaxSize().pointerInput(player) {
+            detectTapGestures(
+                onTap = { if (player.isPlaying) player.pause() else player.play() },
+                onDoubleTap = { doubleTap() },
+                onLongPress = { fast = true },
+                onPress = { tryAwaitRelease(); fast = false }
+            )
+        })
+        AnimatedVisibility(heart, Modifier.align(Alignment.Center), enter = scaleIn(), exit = fadeOut()) {
+            Icon(Icons.Default.Favorite, null, tint = Color(0xFFFF3B5C), modifier = Modifier.size(110.dp))
         }
-        Column(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp, bottom = 82.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            FilledTonalIconButton(onClick = {
-                val ref = db.collection("videos").document(post.id).collection("likes").document(uid)
-                scope.launch {
-                    if (liked) ref.delete() else {
-                        ref.set(mapOf("at" to FieldValue.serverTimestamp()))
-                        if (post.uid.isNotBlank() && post.uid != uid) createNotification(db, post.uid, uid, "Ваше видео понравилось пользователю @${myHandle}")
-                    }
-                }
-            }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.Black.copy(alpha = .5f),
-                contentColor = if (liked) Color(0xFFFF5B78) else Color.White)) { Icon(Icons.Default.Favorite, null) }
-            Text(likeCount.toString(), color = Color.White, fontSize = 11.sp)
-            Spacer(Modifier.height(10.dp))
-            FilledTonalIconButton(onClick = { showComments = true }) { Icon(Icons.Default.Chat, null) }
-            Spacer(Modifier.height(10.dp))
-            FilledTonalIconButton(onClick = {
-                val ref = db.collection("users").document(uid).collection("favorites").document(post.id)
-                scope.launch { if (saved) ref.delete() else ref.set(mapOf("at" to FieldValue.serverTimestamp(), "videoId" to post.id)) }
-            }, colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = if (saved) Accent else Color.White)) {
-                Icon(Icons.Default.Bookmark, null)
+        if (fast) Text("2× ▶▶", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+        if (!Prefs.cleanScreen) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 70.dp, bottom = 20.dp)) {
+                Text("@${post.handle}", fontWeight = FontWeight.Bold, color = Color.White,
+                    modifier = Modifier.clickable { onProfile(post) })
+                Text(post.title, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            if (post.uid.isNotBlank() && post.uid != uid) {
-                Spacer(Modifier.height(8.dp))
-                FilledTonalIconButton(onClick = {
-                    val ref = db.collection("users").document(uid).collection("following").document(post.uid)
-                    scope.launch {
-                        if (following) ref.delete() else {
-                            ref.set(mapOf("at" to FieldValue.serverTimestamp()))
-                            createNotification(db, post.uid, uid, "На вас подписался пользователь @$myHandle")
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (post.uid.isNotBlank() && post.uid != uid) {
+                    SideAction(if (following) Icons.Default.PersonRemove else Icons.Default.PersonAdd, "", if (following) Accent else Color.White) {
+                        val ref = db.collection("users").document(uid).collection("following").document(post.uid)
+                        scope.launch {
+                            runCatching {
+                                if (following) ref.delete().await() else {
+                                    ref.set(mapOf("at" to FieldValue.serverTimestamp())).await()
+                                    createNotification(db, post.uid, uid, "На вас подписался пользователь @$myHandle")
+                                }
+                            }
                         }
                     }
-                }, colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = if (following) Accent else Color.White)) {
-                    Icon(if (following) Icons.Default.PersonRemove else Icons.Default.PersonAdd, contentDescription = "Подписка")
                 }
-                Spacer(Modifier.height(8.dp))
-                Spacer(Modifier.height(8.dp))
-                FilledTonalIconButton(onClick = { onMessage(post.uid, post.handle) }) {
-                    Icon(Icons.Default.Send, contentDescription = "Написать автору")
+                SideAction(Icons.Default.Favorite, likeCount.toString(), if (liked) Color(0xFFFF3B5C) else Color.White, toggleLike)
+                SideAction(Icons.Default.Chat, commentCount.toString()) { showComments = true }
+                SideAction(Icons.Default.Bookmark, "", if (saved) Color(0xFFFFD54F) else Color.White) {
+                    val ref = db.collection("users").document(uid).collection("favorites").document(post.id)
+                    if (saved) ref.delete() else ref.set(mapOf("at" to FieldValue.serverTimestamp(), "videoId" to post.id))
+                }
+                SideAction(Icons.Default.Share, "") { shareVideo(context, post.url) }
+                SideAction(Icons.Default.FileDownload, "") { downloadVideo(context, post.url, post.id) }
+                if (post.uid == uid) SideAction(Icons.Default.Delete, "") { confirmDelete = true }
+                else {
+                    if (post.uid.isNotBlank()) SideAction(Icons.Default.Send, "") { onMessage(post.uid, post.handle) }
+                    SideAction(Icons.Default.VisibilityOff, "") { Prefs.hidden = Prefs.hidden + post.id; Prefs.save(context) }
                 }
             }
         }
+        SeekLine(position / duration.coerceAtLeast(1f), { player.seekTo((it * duration).toLong()) },
+            Modifier.align(Alignment.BottomCenter))
     }
+    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Удалить видео?") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; db.collection("videos").document(post.id).delete() }) { Text("Удалить") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } })
     if (showComments) CommentsDialog(post, uid, db, onClose = { showComments = false })
-}
-
-private fun formatTime(ms: Long): String {
-    val seconds = (ms / 1000).coerceAtLeast(0)
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
 @Composable
@@ -616,7 +711,7 @@ private fun ProfileScreen(
     profile: UserProfile, ownPosts: List<VideoPost>, uid: String,
     onSave: (UserProfile) -> Unit, onAvatar: () -> Unit,
     onFavorites: () -> Unit, onHistory: () -> Unit, onMessages: () -> Unit, onSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenVideo: (Int) -> Unit, modifier: Modifier = Modifier
 ) {
     var name by remember(profile.name) { mutableStateOf(profile.name) }
     var handle by remember(profile.handle) { mutableStateOf(profile.handle) }
@@ -662,7 +757,7 @@ private fun ProfileScreen(
             OutlinedButton(onClick = onMessages, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Chat, null); Text("Сообщения") }
             OutlinedButton(onClick = onSettings, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Settings, null); Text("Настройки") }
         }
-        ownPosts.forEach { Text(it.title, color = Color.White, modifier = Modifier.padding(vertical = 6.dp)) }
+        VideoGrid(ownPosts.map { it.url }, Modifier.fillMaxWidth().height(420.dp), onOpenVideo)
     }
 }
 
@@ -728,11 +823,13 @@ private fun ChatScreen(uid: String, chatId: String, title: String, db: FirebaseF
 
 @Composable
 private fun SettingsScreen(status: String, signedIn: Boolean, onLogout: () -> Unit, onGuestUpgrade: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(20.dp)) {
+    val context = LocalContext.current
+    Column(modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
         Text("Настройки", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("Аккаунт: ${if (signedIn) "авторизован" else "гостевой"}", color = Muted, modifier = Modifier.padding(top = 12.dp))
         Text("Подключение: ${status.ifBlank { "активно" }}", color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Text("Видео: перемотка, автоповтор и пауза вне экрана", modifier = Modifier.padding(top = 16.dp))
+        Spacer(Modifier.height(12.dp))
+        PlaybackSettings { Prefs.save(context) }
         Text("Данные аккаунта хранятся в Firebase", color = Muted, modifier = Modifier.padding(top = 8.dp))
         if (!signedIn) OutlinedButton(onClick = onGuestUpgrade, Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Привязать аккаунт") }
         Button(onClick = onLogout, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Выйти из аккаунта") }

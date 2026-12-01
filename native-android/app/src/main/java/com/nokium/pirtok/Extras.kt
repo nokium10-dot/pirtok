@@ -1,0 +1,163 @@
+package com.nokium.pirtok
+
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+/** Настройки воспроизведения, сохраняются на устройстве. */
+internal object Prefs {
+    var autoScroll by mutableStateOf(false)
+    var cleanScreen by mutableStateOf(false)
+    var muted by mutableStateOf(false)
+    var speed by mutableFloatStateOf(1f)
+    var hidden by mutableStateOf(setOf<String>())
+    private fun store(c: Context) = c.getSharedPreferences("pirtok", Context.MODE_PRIVATE)
+    fun load(c: Context) = store(c).let {
+        autoScroll = it.getBoolean("auto", false); cleanScreen = it.getBoolean("clean", false)
+        muted = it.getBoolean("muted", false); speed = it.getFloat("speed", 1f)
+        hidden = it.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+    }
+    fun save(c: Context) = store(c).edit().putBoolean("auto", autoScroll).putBoolean("clean", cleanScreen)
+        .putBoolean("muted", muted).putFloat("speed", speed).putStringSet("hidden", hidden).apply()
+}
+
+/** Тонкая полоска просмотра: тонкая линия без бегунка, перемотка касанием или свайпом. */
+@Composable
+internal fun SeekLine(progress: Float, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val seek by rememberUpdatedState(onSeek)
+    Canvas(modifier.fillMaxWidth().height(16.dp)
+        .pointerInput(Unit) { detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
+        .pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = (it.x / size.width).coerceIn(0f, 1f) },
+                onDragEnd = { drag?.let { seek(it) }; drag = null },
+                onDragCancel = { drag = null }
+            ) { change, _ -> drag = (change.position.x / size.width).coerceIn(0f, 1f) }
+        }) {
+        val y = this.size.height - 2.dp.toPx()
+        val width = if (drag != null) 4.dp.toPx() else 2.dp.toPx()
+        val x = this.size.width * (drag ?: progress).coerceIn(0f, 1f)
+        drawLine(Color.White.copy(alpha = .25f), Offset(0f, y), Offset(this.size.width, y), width)
+        if (x > 0f) drawLine(Color.White, Offset(0f, y), Offset(x, y), width, StrokeCap.Round)
+    }
+}
+
+/** Компактная кнопка справа от видео: только значок и подпись, без кружка. */
+@Composable
+internal fun SideAction(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+    Column(Modifier.width(48.dp).clickable(onClick = onClick).padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = label.ifBlank { null }, tint = tint, modifier = Modifier.size(28.dp))
+        if (label.isNotBlank()) Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+internal fun shareVideo(context: Context, url: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+    context.startActivity(Intent.createChooser(send, "Поделиться видео"))
+}
+
+internal fun downloadVideo(context: Context, url: String, id: String) {
+    runCatching {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "pirtok_$id.mp4")
+            (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+            Toast.makeText(context, "Скачивание началось", Toast.LENGTH_SHORT).show()
+        } else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure { Toast.makeText(context, "Не удалось скачать", Toast.LENGTH_SHORT).show() }
+}
+
+private fun thumbnail(url: String) = url.replace("/upload/", "/upload/so_0,w_360,q_auto/").substringBeforeLast('.') + ".jpg"
+
+@Composable
+internal fun VideoGrid(urls: List<String>, modifier: Modifier = Modifier, onOpen: (Int) -> Unit) {
+    LazyVerticalGrid(GridCells.Fixed(3), modifier, horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        itemsIndexed(urls) { index, url ->
+            AsyncImage(model = thumbnail(url), contentDescription = "Видео", contentScale = ContentScale.Crop,
+                modifier = Modifier.aspectRatio(.75f).background(Color(0xFF151B26)).clickable { onOpen(index) })
+        }
+    }
+}
+
+@Composable
+internal fun AuthorScreen(handle: String, urls: List<String>, canFollow: Boolean, following: Boolean,
+                          onFollow: () -> Unit, onMessage: () -> Unit, onBack: () -> Unit, onOpen: (Int) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack) { Text("← Назад") }
+        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("@$handle", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Видео в ленте: ${urls.size}", color = Color.Gray, fontSize = 12.sp)
+            if (canFollow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onFollow) { Text(if (following) "Отписаться" else "Подписаться") }
+                OutlinedButton(onClick = onMessage) { Text("Написать") }
+            }
+        }
+        VideoGrid(urls, Modifier.weight(1f), onOpen)
+    }
+}
+
+@Composable
+internal fun CaptionDialog(onPublish: (String) -> Unit, onCancel: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onCancel, title = { Text("Новое видео") },
+        text = { OutlinedTextField(text, { text = it.take(180) }, label = { Text("Описание и #хэштеги") }, maxLines = 4) },
+        confirmButton = { TextButton(onClick = { onPublish(text.trim()) }) { Text("Опубликовать") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlaybackSettings(onChange: () -> Unit) {
+    @Composable fun toggle(title: String, value: Boolean, set: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f))
+            Switch(value, { set(it); onChange() })
+        }
+    }
+    toggle("Автопрокрутка", Prefs.autoScroll) { Prefs.autoScroll = it }
+    toggle("Чистый экран", Prefs.cleanScreen) { Prefs.cleanScreen = it }
+    toggle("Без звука", Prefs.muted) { Prefs.muted = it }
+    Text("Скорость видео", Modifier.padding(top = 8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(.5f, 1f, 1.5f, 2f).forEach { value ->
+            FilterChip(selected = Prefs.speed == value, onClick = { Prefs.speed = value; onChange() }, label = { Text("${value}×") })
+        }
+    }
+    if (Prefs.hidden.isNotEmpty()) TextButton(onClick = { Prefs.hidden = emptySet(); onChange() }) {
+        Text("Вернуть скрытые видео (${Prefs.hidden.size})")
+    }
+    Text("Жесты: двойной тап ставит лайк, удержание ускоряет видео.", color = Color.Gray, fontSize = 12.sp)
+}
