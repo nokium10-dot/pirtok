@@ -47,13 +47,14 @@ internal object Look {
     var barStyle by mutableIntStateOf(0)      // 0 жидкое стекло, 1 классика, 2 компактная
     var labels by mutableStateOf(true)
     var glass by mutableFloatStateOf(.55f)
-    var round by mutableFloatStateOf(.8f)     // скругление панели
+    var round by mutableFloatStateOf(1f)      // скругление панели
     var size by mutableFloatStateOf(.75f)     // высота панели
-    var indicator by mutableIntStateOf(0)     // 0 стекло, 1 заливка, 2 точка
+    var indicator by mutableIntStateOf(0)     // 0 линза, 1 заливка, 2 точка
     var anim by mutableIntStateOf(0)          // 0 упругая, 1 плавная, 2 быстрая
-    var glow by mutableStateOf(true)
+    var glow by mutableStateOf(false)
     var haptics by mutableStateOf(true)
-    var switchStyle by mutableIntStateOf(0)   // 0 как в iOS 27, 1 обычные
+    var switchStyle by mutableIntStateOf(0)   // 0 как в iOS 26, 1 обычные
+    var switchGreen by mutableStateOf(true)   // зелёный включённый переключатель, иначе цвет акцента
     private var loaded = false
     private fun store(c: Context) = c.getSharedPreferences("pirtok_look", Context.MODE_PRIVATE)
     fun ensure(c: Context) {
@@ -61,21 +62,22 @@ internal object Look {
         loaded = true
         store(c).let {
             barStyle = it.getInt("bar", 0); labels = it.getBoolean("labels", true); glass = it.getFloat("glass", .55f)
-            round = it.getFloat("round", .8f); size = it.getFloat("size", .75f); indicator = it.getInt("indicator", 0)
-            anim = it.getInt("anim", 0); glow = it.getBoolean("glow", true); haptics = it.getBoolean("haptics", true)
-            switchStyle = it.getInt("switch", 0)
+            round = it.getFloat("round", 1f); size = it.getFloat("size", .75f); indicator = it.getInt("indicator", 0)
+            anim = it.getInt("anim", 0); glow = it.getBoolean("glow", false); haptics = it.getBoolean("haptics", true)
+            switchStyle = it.getInt("switch", 0); switchGreen = it.getBoolean("swgreen", true)
         }
     }
     fun save(c: Context) {
         store(c).edit().putInt("bar", barStyle).putBoolean("labels", labels).putFloat("glass", glass)
             .putFloat("round", round).putFloat("size", size).putInt("indicator", indicator).putInt("anim", anim)
-            .putBoolean("glow", glow).putBoolean("haptics", haptics).putInt("switch", switchStyle).apply()
+            .putBoolean("glow", glow).putBoolean("haptics", haptics).putInt("switch", switchStyle)
+            .putBoolean("swgreen", switchGreen).apply()
     }
 }
 
 /**
- * Переключатель для всего приложения. По умолчанию в стиле «жидкого стекла» (как в iOS),
- * в настройках можно вернуть обычный, как в TikTok.
+ * Переключатель для всего приложения. По умолчанию как в iOS 26: белая «таблетка»-бегунок,
+ * при нажатии она раздувается в прозрачное стекло с тёмной окантовкой. В настройках можно вернуть обычный.
  */
 @Composable
 internal fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -84,29 +86,28 @@ internal fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, mod
         androidx.compose.material3.Switch(checked, onCheckedChange, modifier, enabled = enabled)
         return
     }
-    val accent = Color(Prefs.accent)
-    val progress by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = .6f, stiffness = Spring.StiffnessMedium), label = "sw")
+    val on = if (Look.switchGreen) Color(0xFF34C759) else Color(Prefs.accent)
+    val progress by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = .65f, stiffness = 380f), label = "sw")
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val thumbWidth by animateDpAsState(if (pressed) 36.dp else 29.dp, spring(dampingRatio = .7f), label = "sw-thumb")
-    val track = lerp(Color(0xFF3A3F4B), accent, progress)
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = .7f, stiffness = 600f), label = "sw-press")
+    val thumbWidth = (38f + 14f * press).dp
+    val track = lerp(Color(0xFF3A3A3C), on, progress)
     Box(
-        modifier.size(width = 56.dp, height = 34.dp).alpha(if (enabled) 1f else .5f).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(track, lerp(track, Color.Black, .25f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .4f), Color.White.copy(alpha = .05f))), CircleShape)
+        modifier.size(width = 62.dp, height = 34.dp).alpha(if (enabled) 1f else .5f).clip(CircleShape).background(track)
             .then(if (onCheckedChange != null && enabled) Modifier.clickable(interactionSource = source, indication = null) { onCheckedChange(!checked) } else Modifier)
     ) {
-        val x = 3.dp + (56.dp - 6.dp - thumbWidth) * progress
+        val x = 3.dp + (62.dp - 6.dp - thumbWidth) * progress
         Box(
-            Modifier.offset(x = x, y = 2.5.dp).size(width = thumbWidth, height = 29.dp)
-                .shadow(5.dp, CircleShape).clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE3E6EE))))
-                .border(1.dp, Color.White.copy(alpha = .8f), CircleShape)
+            Modifier.offset(x = x, y = (3f - press).dp).size(width = thumbWidth, height = (28f + 2f * press).dp)
+                .shadow((5f * (1f - press)).dp, CircleShape).clip(CircleShape)
+                .background(Color.White.copy(alpha = 1f - .74f * press))
+                .border((2f * press).dp, Color.Black.copy(alpha = .55f), CircleShape)
         )
     }
 }
 
-/** Плавающая панель вкладок «жидкое стекло»: пятно течёт и растягивается при переключении. Лежит поверх видео. */
+/** Плавающая панель вкладок в стиле iOS 26: «линза» едет к новой вкладке и растягивается в пути. Лежит поверх видео. */
 @Composable
 internal fun GlassBar(page: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val context = LocalContext.current
@@ -132,31 +133,31 @@ internal fun GlassBar(page: String, modifier: Modifier = Modifier, onSelect: (St
     val showLabels = Look.labels && !compact
     val corner = (16f + 22f * Look.round).dp
     val shape = RoundedCornerShape(corner)
-    val blobShape = RoundedCornerShape(corner - 4.dp)
+    val lensShape = RoundedCornerShape(corner)
     val barHeight = ((50f + 20f * Look.size).dp) - (if (compact) 10.dp else 0.dp)
     val position = remember { Animatable(current.toFloat()) }
     LaunchedEffect(current) {
         when (Look.anim) {
             1 -> position.animateTo(current.toFloat(), tween(480, easing = FastOutSlowInEasing))
             2 -> position.animateTo(current.toFloat(), spring(dampingRatio = .8f, stiffness = Spring.StiffnessMedium))
-            else -> position.animateTo(current.toFloat(), spring(dampingRatio = .58f, stiffness = Spring.StiffnessLow))
+            else -> position.animateTo(current.toFloat(), spring(dampingRatio = .62f, stiffness = Spring.StiffnessLow))
         }
     }
     val stretch = if (liquid) min(1f, abs(current - position.value)) else 0f
-    val bgAlpha = .45f + .5f * Look.glass
+    val bgAlpha = .4f + .5f * Look.glass
 
-    val outer = if (liquid) modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (compact) 56.dp else 18.dp, vertical = 10.dp)
+    val outer = if (liquid) modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (compact) 56.dp else 26.dp, vertical = 10.dp)
     else modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
     Box(outer, contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(barHeight)
-                .then(if (liquid) Modifier.shadow(18.dp, shape, ambientColor = if (Look.glow) accent else Color.Black, spotColor = if (Look.glow) accent else Color.Black) else Modifier)
-                .clip(shape)
+                .then(if (liquid) Modifier.shadow(if (Look.glow) 18.dp else 10.dp, shape, ambientColor = if (Look.glow) accent else Color.Black, spotColor = if (Look.glow) accent else Color.Black) else Modifier)
                 .background(
-                    if (liquid) Brush.verticalGradient(listOf(Color(0xFF2A3042).copy(alpha = bgAlpha), Color(0xFF0E111A).copy(alpha = bgAlpha)))
-                    else Brush.verticalGradient(listOf(Color(0xFF14171F), Color(0xFF14171F)))
+                    if (liquid) Brush.verticalGradient(listOf(Color(0xFF2A2F3D).copy(alpha = bgAlpha), Color(0xFF0C0F16).copy(alpha = bgAlpha)))
+                    else Brush.verticalGradient(listOf(Color(0xFF14171F), Color(0xFF14171F))),
+                    shape
                 )
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .5f), Color.White.copy(alpha = .06f))), shape)
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .55f), Color.White.copy(alpha = .08f))), shape)
                 .padding(4.dp)
         ) {
             val cell = maxWidth / items.size
@@ -166,26 +167,28 @@ internal fun GlassBar(page: String, modifier: Modifier = Modifier, onSelect: (St
                         .size(6.dp).clip(CircleShape).background(accent)
                 )
                 else -> {
-                    val blobWidth = cell * (1f + .55f * stretch)
-                    val blobX = cell * position.value + cell / 2 - blobWidth / 2
+                    val lensWidth = cell * (1f + .85f * stretch)
+                    val lensX = cell * position.value + cell / 2 - lensWidth / 2
                     Box(
-                        Modifier.offset(x = blobX).width(blobWidth).fillMaxHeight()
-                            .graphicsLayer { scaleY = 1f - .1f * stretch }
-                            .clip(blobShape)
+                        Modifier.offset(x = lensX).width(lensWidth).fillMaxHeight()
+                            .graphicsLayer { scaleY = 1f + .16f * stretch; scaleX = 1f }
                             .background(
                                 if (Look.indicator == 1) Brush.verticalGradient(listOf(accent.copy(alpha = .35f), accent.copy(alpha = .2f)))
-                                else Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), accent.copy(alpha = .12f)))
+                                else Brush.verticalGradient(listOf(Color.White.copy(alpha = .24f), Color.White.copy(alpha = .07f))),
+                                lensShape
                             )
-                            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .6f), accent.copy(alpha = .25f))), blobShape)
+                            .border(1.5.dp, Color.Black.copy(alpha = .55f), lensShape)
+                            .padding(1.5.dp)
+                            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .55f), Color.White.copy(alpha = .05f))), lensShape)
                     )
                 }
             }
             Row(Modifier.fillMaxSize()) {
                 items.forEachIndexed { index, (key, icon, label) ->
                     val near = (1f - min(1f, abs(index - position.value))).coerceIn(0f, 1f)
-                    val tint = lerp(Color.White.copy(alpha = .85f), accent, near)
+                    val tint = lerp(Color.White.copy(alpha = .9f), accent, near)
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(blobShape)
+                        Modifier.weight(1f).fillMaxHeight()
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 if (Look.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onSelect(key)
@@ -194,10 +197,10 @@ internal fun GlassBar(page: String, modifier: Modifier = Modifier, onSelect: (St
                     ) {
                         Icon(
                             icon, contentDescription = label, tint = tint,
-                            modifier = Modifier.size(if (key == "upload") 30.dp else 23.dp)
-                                .graphicsLayer { val s = 1f + .2f * near; scaleX = s; scaleY = s }
+                            modifier = Modifier.size(if (key == "upload") 28.dp else 22.dp)
+                                .graphicsLayer { val s = 1f + .18f * near; scaleX = s; scaleY = s }
                         )
-                        if (key != "upload" && showLabels) Text(label, fontSize = 9.sp, color = tint, maxLines = 1, fontWeight = if (near > .5f) FontWeight.Bold else FontWeight.Normal)
+                        if (key != "upload" && showLabels) Text(label, fontSize = 10.sp, color = tint, maxLines = 1, fontWeight = if (near > .5f) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
             }
@@ -249,7 +252,7 @@ internal fun LookSection() {
         Caption("Стиль")
         Chips(listOf("Жидкое стекло", "Классика", "Компактная"), Look.barStyle) { Look.barStyle = it; save() }
         Caption("Индикатор")
-        Chips(listOf("Стекло", "Заливка", "Точка"), Look.indicator) { Look.indicator = it; save() }
+        Chips(listOf("Линза", "Заливка", "Точка"), Look.indicator) { Look.indicator = it; save() }
         Caption("Анимация")
         Chips(listOf("Упругая", "Плавная", "Быстрая"), Look.anim) { Look.anim = it; save() }
         Caption("Скругление")
@@ -263,7 +266,9 @@ internal fun LookSection() {
         ToggleRow("Вибрация при переключении", Look.haptics) { Look.haptics = it; save() }
     }
     LookCard("Переключатели") {
-        Chips(listOf("Как в iOS 27", "Обычные (TikTok)"), Look.switchStyle) { Look.switchStyle = it; save() }
+        Chips(listOf("Как в iOS 26", "Обычные (TikTok)"), Look.switchStyle) { Look.switchStyle = it; save() }
+        Caption("Цвет включённого")
+        Chips(listOf("Зелёный", "Акцентный"), if (Look.switchGreen) 0 else 1) { Look.switchGreen = it == 0; save() }
         var sample by remember { mutableStateOf(true) }
         ToggleRow("Пример переключателя", sample) { sample = it }
     }
