@@ -365,18 +365,13 @@ private fun PirtokApp() {
         } else {
             Scaffold(
                 containerColor = Ink,
-                bottomBar = {
-                    if (page != "chat") GlassBar(page) { next ->
-                        if (next == "upload") videoPicker.launch("video/*") else page = next
-                    }
-                },
                 topBar = {
                     CenterAlignedTopAppBar(
                         title = {
                             if (page in listOf("home", "following", "friends", "trending")) FeedTabs(page) { next ->
                                 if (next == "trending") trendIds = shown.sortedByDescending { it.views }.map { it.id }
                                 page = next
-                            } else Text(if (page == "chat") selectedChatName else "Pirtok", fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp)
+                            } else SecretTitle(if (page == "chat") selectedChatName else "Pirtok")
                         },
                         navigationIcon = { if (page == "chat") TextButton(onClick = { page = "messages"; selectedChat = "" }) { Text("Назад") } },
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Ink, titleContentColor = Color.White)
@@ -384,7 +379,7 @@ private fun PirtokApp() {
                 }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
-                    Box(Modifier.fillMaxSize().liquidReveal(page)) {
+                    Box(Modifier.fillMaxSize().padding(bottom = if (page in listOf("home", "following", "friends", "trending", "favorites", "history", "watch")) 0.dp else 90.dp).liquidReveal(page)) {
                     when (page) {
                         "home", "following", "friends", "trending", "favorites", "history" -> key(page) { Feed(visiblePosts, uid, status, db, Modifier.fillMaxSize(), profile.handle,
                             onProfile = openAuthor, onMessage = startChat, onTag = openTag) }
@@ -442,7 +437,10 @@ private fun PirtokApp() {
                         else -> Feed(posts, uid, status, db, Modifier.fillMaxSize(), profile.handle, onProfile = openAuthor, onMessage = startChat)
                     }
                     }
-                    BadgeBanner(Modifier.align(Alignment.BottomCenter))
+                    if (page != "chat") GlassBar(page, Modifier.align(Alignment.BottomCenter)) { next ->
+                        if (next == "upload") videoPicker.launch("video/*") else page = next
+                    }
+                    BadgeBanner(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
                     if (Prefs.sleeping) AlertDialog(onDismissRequest = { Prefs.sleeping = false },
                         title = { Text("Пора отдохнуть") }, text = { Text("Таймер сна сработал.") },
                         confirmButton = { TextButton(onClick = { Prefs.sleeping = false }) { Text("Продолжить") } })
@@ -663,14 +661,14 @@ private fun VideoCard(
         }
         if (fast) Text("2× ▶▶", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
         if (!Prefs.cleanScreen && !showComments) {
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 70.dp, bottom = 20.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 70.dp, bottom = 104.dp)) {
                 Text("@${post.handle}", fontWeight = FontWeight.Bold, color = Color.White,
                     modifier = Modifier.clickable { onProfile(post) })
                 Text(post.title, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Hashtags(post.title, onTag)
                 Text((if (post.pinned) "📌 " else "") + "▶ ${shortCount(post.views)}" + dateLabel(post.created), color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
-            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (post.uid.isNotBlank() && post.uid != uid) {
                     SideAction(if (following) Icons.Default.PersonRemove else Icons.Default.PersonAdd, "", if (following) Accent else Color.White) {
                         scope.launch {
@@ -700,7 +698,7 @@ private fun VideoCard(
             }
         }
         if (!showComments) SeekLine(position / duration.coerceAtLeast(1f), { player.seekTo((it * duration).toLong()) },
-            Modifier.align(Alignment.BottomCenter))
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp))
         AnimatedVisibility(showComments, Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             CommentsPanel(post.id, post.uid, uid, db, Modifier.fillMaxWidth().fillMaxHeight(0.6f),
