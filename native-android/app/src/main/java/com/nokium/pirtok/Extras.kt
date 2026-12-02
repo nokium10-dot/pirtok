@@ -41,14 +41,21 @@ internal object Prefs {
     var speed by mutableFloatStateOf(1f)
     var hidden by mutableStateOf(setOf<String>())
     val viewed = mutableSetOf<String>()
+    var sleepMinutes by mutableIntStateOf(0)
+    var sleeping by mutableStateOf(false)
+    var accent by mutableLongStateOf(0xFF25D9C2)
+    var font by mutableIntStateOf(0)
+    var iconStyle by mutableStateOf("default")
     private fun store(c: Context) = c.getSharedPreferences("pirtok", Context.MODE_PRIVATE)
     fun load(c: Context) = store(c).let {
         autoScroll = it.getBoolean("auto", false); cleanScreen = it.getBoolean("clean", false)
         muted = it.getBoolean("muted", false); speed = it.getFloat("speed", 1f)
         hidden = it.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+        accent = it.getLong("accent", 0xFF25D9C2); font = it.getInt("font", 0); iconStyle = it.getString("icon", "default") ?: "default"
     }
     fun save(c: Context) = store(c).edit().putBoolean("auto", autoScroll).putBoolean("clean", cleanScreen)
-        .putBoolean("muted", muted).putFloat("speed", speed).putStringSet("hidden", hidden).apply()
+        .putBoolean("muted", muted).putFloat("speed", speed).putStringSet("hidden", hidden)
+        .putLong("accent", accent).putInt("font", font).putString("icon", iconStyle).apply()
 }
 
 /** Тонкая полоска просмотра: тонкая линия без бегунка, перемотка касанием или свайпом. */
@@ -103,18 +110,33 @@ internal fun downloadVideo(context: Context, url: String, id: String) {
 private fun thumbnail(url: String) = url.replace("/upload/", "/upload/so_0,w_360,q_auto/").substringBeforeLast('.') + ".jpg"
 
 @Composable
-internal fun VideoGrid(urls: List<String>, modifier: Modifier = Modifier, onOpen: (Int) -> Unit) {
+internal fun VideoGrid(urls: List<String>, modifier: Modifier = Modifier, views: List<Long> = emptyList(), onOpen: (Int) -> Unit) {
     LazyVerticalGrid(GridCells.Fixed(3), modifier, horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         itemsIndexed(urls) { index, url ->
-            AsyncImage(model = thumbnail(url), contentDescription = "Видео", contentScale = ContentScale.Crop,
-                modifier = Modifier.aspectRatio(.75f).background(Color(0xFF151B26)).clickable { onOpen(index) })
+            Box(Modifier.aspectRatio(.75f).background(Color(0xFF151B26)).clickable { onOpen(index) }) {
+                AsyncImage(model = thumbnail(url), contentDescription = "Видео", contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize())
+                views.getOrNull(index)?.let {
+                    Text("▷ ${shortCount(it)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp))
+                }
+            }
         }
     }
 }
 
+internal fun shortCount(value: Long): String = when {
+    value >= 1_000_000 -> String.format("%.1f млн", value / 1_000_000.0)
+    value >= 1000 -> String.format("%.1f тыс.", value / 1000.0)
+    else -> value.toString()
+}
+
+internal fun dateLabel(time: Long): String =
+    if (time <= 0) "" else " · " + java.text.SimpleDateFormat("d MMM", java.util.Locale("ru")).format(java.util.Date(time))
+
 @Composable
-internal fun AuthorScreen(urls: List<String>, repostUrls: List<String>, canFollow: Boolean, following: Boolean,
+internal fun AuthorScreen(urls: List<String>, repostUrls: List<String>, views: List<Long>, repostViews: List<Long>, canFollow: Boolean, following: Boolean,
                           header: @Composable () -> Unit, onFollow: () -> Unit, onMessage: () -> Unit, onBlock: () -> Unit,
                           onBack: () -> Unit, onOpen: (Int, Boolean) -> Unit) {
     var reposts by remember { mutableStateOf(false) }
@@ -127,7 +149,7 @@ internal fun AuthorScreen(urls: List<String>, repostUrls: List<String>, canFollo
             TextButton(onClick = onBlock) { Text("Блок") }
         }
         VideoTabs(reposts) { reposts = it }
-        VideoGrid(if (reposts) repostUrls else urls, Modifier.weight(1f)) { onOpen(it, reposts) }
+        VideoGrid(if (reposts) repostUrls else urls, Modifier.weight(1f), if (reposts) repostViews else views) { onOpen(it, reposts) }
     }
 }
 
@@ -137,15 +159,6 @@ internal fun VideoTabs(reposts: Boolean, onSelect: (Boolean) -> Unit) {
         TextButton(onClick = { onSelect(false) }) { Text("Видео", color = if (!reposts) Color.White else Color.Gray) }
         TextButton(onClick = { onSelect(true) }) { Text("Репосты", color = if (reposts) Color.White else Color.Gray) }
     }
-}
-
-@Composable
-internal fun CaptionDialog(onPublish: (String) -> Unit, onCancel: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onCancel, title = { Text("Новое видео") },
-        text = { OutlinedTextField(text, { text = it.take(180) }, label = { Text("Описание и #хэштеги") }, maxLines = 4) },
-        confirmButton = { TextButton(onClick = { onPublish(text.trim()) }) { Text("Опубликовать") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
