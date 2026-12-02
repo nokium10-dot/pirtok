@@ -3,9 +3,6 @@ package com.nokium.pirtok
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,15 +10,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,43 +54,6 @@ internal fun Modifier.liquidReveal(page: String): Modifier = composed {
             clipPath(circle) { this@drawWithContent.drawContent() }
             drawCircle(Glow.copy(alpha = (1f - value) * .25f), radius, center, style = Stroke(28.dp.toPx()))
             drawCircle(Glow.copy(alpha = 1f - value), radius, center, style = Stroke(3.dp.toPx()))
-        }
-    }
-}
-
-/** Нижняя «стеклянная» панель со скользящим индикатором. Не перекрывает видео. */
-@Composable
-internal fun GlassBar(page: String, onSelect: (String) -> Unit) {
-    val items = listOf(
-        Triple("home", Icons.Default.Home, "Лента"),
-        Triple("search", Icons.Default.Search, "Поиск"),
-        Triple("upload", Icons.Default.Add, "Создать"),
-        Triple("notifications", Icons.Default.Notifications, "Входящие"),
-        Triple("profile", Icons.Default.Person, "Профиль")
-    )
-    val current = when (page) {
-        "search" -> 1
-        "notifications" -> 3
-        "profile", "settings", "messages", "appearance" -> 4
-        else -> 0
-    }
-    Box(Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(30.dp))
-            .background(Color(0xFF14171F)).border(1.dp, Color.White.copy(alpha = .18f), RoundedCornerShape(30.dp)).padding(4.dp)) {
-            val cell = maxWidth / items.size
-            val offset by animateDpAsState(cell * current, spring(dampingRatio = .65f, stiffness = Spring.StiffnessMediumLow), label = "tab")
-            Box(Modifier.offset(x = offset).width(cell).fillMaxHeight().clip(RoundedCornerShape(26.dp))
-                .background(Color.White.copy(alpha = .13f)))
-            Row(Modifier.fillMaxSize()) {
-                items.forEachIndexed { index, (key, icon, label) ->
-                    val tint = if (index == current) Glow else Color.White
-                    Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).clickable { onSelect(key) },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (key == "upload") 30.dp else 22.dp))
-                        if (key != "upload") Text(label, fontSize = 9.sp, color = tint, maxLines = 1)
-                    }
-                }
-            }
         }
     }
 }
