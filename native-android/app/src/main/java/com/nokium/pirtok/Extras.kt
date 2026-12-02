@@ -7,27 +7,42 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,13 +95,75 @@ internal fun SeekLine(progress: Float, onSeek: (Float) -> Unit, modifier: Modifi
     }
 }
 
-/** Компактная кнопка справа от видео: только значок и подпись, без кружка. */
+private val CountStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .6f), Offset(0f, 2f), 6f))
+
+/** Кнопки справа от видео в стиле TikTok: крупные значки, жирные счётчики, нажатие «пружинит». */
 @Composable
 internal fun SideAction(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
-    Column(Modifier.width(48.dp).clickable(onClick = onClick).padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = label.ifBlank { null }, tint = tint, modifier = Modifier.size(28.dp))
-        if (label.isNotBlank()) Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+    if (icon == Icons.Default.PersonAdd || icon == Icons.Default.PersonRemove) {
+        FollowBadge(added = icon == Icons.Default.PersonRemove, onClick = onClick)
+        return
+    }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .82f else 1f, spring(dampingRatio = .45f, stiffness = 500f), label = "side")
+    Column(
+        Modifier.width(62.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = source, indication = null, onClick = onClick).padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        when (icon) {
+            Icons.Default.Chat -> BubbleIcon()
+            Icons.Default.Share -> ArrowIcon()
+            else -> Icon(icon, contentDescription = label.ifBlank { null }, tint = tint, modifier = Modifier.size(38.dp))
+        }
+        if (label.isNotBlank()) Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = CountStyle)
+    }
+}
+
+/** Аватар-кружок с цветным кольцом и красным плюсом «подписаться». */
+@Composable
+private fun FollowBadge(added: Boolean, onClick: () -> Unit) {
+    val accent = Color(Prefs.accent)
+    Box(Modifier.size(width = 62.dp, height = 68.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)) {
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(52.dp).clip(CircleShape).background(Color(0xFF1C1C1E))
+                .border(2.5.dp, Brush.linearGradient(listOf(accent, Color(0xFF3DDCFF))), CircleShape),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.Person, null, tint = Color.Gray, modifier = Modifier.size(32.dp)) }
+        if (!added) Box(
+            Modifier.align(Alignment.BottomCenter).size(24.dp).clip(CircleShape).background(Color(0xFFFE2C55)),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+    }
+}
+
+@Composable
+private fun BubbleIcon() {
+    Canvas(Modifier.size(38.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            addRoundRect(RoundRect(Rect(w * .06f, h * .1f, w * .94f, h * .76f), CornerRadius(w * .3f)))
+            moveTo(w * .3f, h * .7f); lineTo(w * .2f, h * .93f); lineTo(w * .52f, h * .74f); close()
+        }
+        drawPath(path, Color.White)
+        listOf(.3f, .5f, .7f).forEach { drawCircle(Color(0xFF1C1C1E), w * .06f, Offset(w * it, h * .43f)) }
+    }
+}
+
+@Composable
+private fun ArrowIcon() {
+    Canvas(Modifier.size(38.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * .62f, h * .08f); lineTo(w * .96f, h * .42f); lineTo(w * .62f, h * .76f); lineTo(w * .62f, h * .58f)
+            quadraticBezierTo(w * .28f, h * .58f, w * .12f, h * .92f)
+            quadraticBezierTo(w * .14f, h * .34f, w * .62f, h * .26f)
+            close()
+        }
+        drawPath(path, Color.White)
     }
 }
 
