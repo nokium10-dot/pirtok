@@ -78,7 +78,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF151B26)).padding(16.dp), content = content)
 }
 
-/** Экран «Внешний вид»: иконка приложения, акцентный цвет, шрифт. */
+/** Экран «Внешний вид»: панель вкладок, иконка приложения, акцентный цвет, шрифт. */
 @Composable
 internal fun AppearanceScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -88,6 +88,7 @@ internal fun AppearanceScreen(onBack: () -> Unit, modifier: Modifier = Modifier)
             Text("Внешний вид", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(48.dp))
         }
+        LookSection()
         Section("Иконка приложения") {
             ICON_STYLES.chunked(4).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
