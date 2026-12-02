@@ -661,16 +661,23 @@ private fun VideoCard(
         }
         if (fast) Text("2× ▶▶", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
         if (!Prefs.cleanScreen && !showComments) {
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 70.dp, bottom = 104.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 70.dp, bottom = 150.dp)) {
+                RepostRow(db, post.id, reposted) {
+                    val ref = db.collection("users").document(uid).collection("reposts").document(post.id)
+                    val mirror = db.collection("videos").document(post.id).collection("reposts").document(uid)
+                    if (!reposted) Reco.event(post.title, post.uid, 3f)
+                    if (reposted) { ref.delete(); mirror.delete() }
+                    else { ref.set(mapOf("at" to FieldValue.serverTimestamp())); mirror.set(mapOf("at" to FieldValue.serverTimestamp())) }
+                }
                 Text("@${post.handle}", fontWeight = FontWeight.Bold, color = Color.White,
                     modifier = Modifier.clickable { onProfile(post) })
                 Text(post.title, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Hashtags(post.title, onTag)
                 Text((if (post.pinned) "📌 " else "") + "▶ ${shortCount(post.views)}" + dateLabel(post.created), color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
-            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (post.uid.isNotBlank() && post.uid != uid) {
-                    SideAction(if (following) Icons.Default.PersonRemove else Icons.Default.PersonAdd, "", if (following) Accent else Color.White) {
+                    FollowAvatar(db, post.uid, following) {
                         scope.launch {
                             runCatching {
                                 val follow = !following
@@ -688,15 +695,11 @@ private fun VideoCard(
                     if (!saved) Reco.event(post.title, post.uid, 2f)
                     if (saved) ref.delete() else ref.set(mapOf("at" to FieldValue.serverTimestamp(), "videoId" to post.id))
                 }
-                SideAction(Icons.Default.Repeat, "", if (reposted) Accent else Color.White) {
-                    val ref = db.collection("users").document(uid).collection("reposts").document(post.id)
-                    if (!reposted) Reco.event(post.title, post.uid, 3f)
-                    if (reposted) ref.delete() else ref.set(mapOf("at" to FieldValue.serverTimestamp()))
-                }
                 SideAction(Icons.Default.Share, "") { Reco.event(post.title, post.uid, 2.5f); shareVideo(context, post.url) }
                 SideAction(Icons.Default.MoreHoriz, "") { showMore = true }
             }
         }
+        if (!showComments && !Prefs.cleanScreen && post.title.isNotBlank()) SearchHint(post.title, Modifier.align(Alignment.BottomCenter).padding(bottom = 98.dp), onTag)
         if (!showComments) SeekLine(position / duration.coerceAtLeast(1f), { player.seekTo((it * duration).toLong()) },
             Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp))
         AnimatedVisibility(showComments, Modifier.align(Alignment.BottomCenter),
