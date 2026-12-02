@@ -27,6 +27,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -56,7 +57,7 @@ internal fun userIds(db: FirebaseFirestore, userId: String, name: String): Set<S
 }
 
 @Composable
-internal fun UserHeader(db: FirebaseFirestore, userId: String, fallbackHandle: String) {
+internal fun UserHeader(db: FirebaseFirestore, userId: String, fallbackHandle: String, onUser: (String) -> Unit) {
     var name by remember(userId) { mutableStateOf("") }
     var handle by remember(userId) { mutableStateOf("") }
     var bio by remember(userId) { mutableStateOf("") }
@@ -68,15 +69,23 @@ internal fun UserHeader(db: FirebaseFirestore, userId: String, fallbackHandle: S
         }
         onDispose { listener.remove() }
     }
-    val followers = userIds(db, userId, "followers").size
-    val following = userIds(db, userId, "following").size
+    val followers = userIds(db, userId, "followers")
+    val following = userIds(db, userId, "following")
+    var list by remember(userId) { mutableStateOf("") }
+    if (list.isNotEmpty()) UserList(db, list, if (list == "Подписки") following else followers, { list = ""; onUser(it) }) { list = "" }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (avatar.isNotBlank()) AsyncImage(model = avatar, contentDescription = "Аватар", contentScale = ContentScale.Crop,
             modifier = Modifier.size(84.dp).clip(CircleShape))
         else Icon(Icons.Default.Person, null, Modifier.size(72.dp))
-        if (name.isNotBlank()) Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name.ifBlank { fallbackHandle }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            OwnerBadge(db, userId)
+        }
         Text("@" + handle.ifBlank { fallbackHandle }, color = Color.Gray)
-        Text("$following подписок · $followers подписчиков", fontSize = 13.sp)
+        Row {
+            TextButton(onClick = { list = "Подписки" }) { Text("${following.size} подписок") }
+            TextButton(onClick = { list = "Подписчики" }) { Text("${followers.size} подписчиков") }
+        }
         if (bio.isNotBlank()) Text(bio, fontSize = 13.sp, maxLines = 3)
     }
 }
@@ -118,74 +127,72 @@ internal fun ReportDialog(db: FirebaseFirestore, uid: String, videoId: String, a
     MoreDialog(listOf("Спам", "Оскорбления или травля", "Опасный контент", "Чужое видео").map { reason -> reason to { send(reason) } }, onClose)
 }
 
-private data class Comment(val id: String, val uid: String, val name: String, val text: String)
+@Composable
+private fun UserRow(db: FirebaseFirestore, id: String, onOpen: (String) -> Unit) {
+    var title by remember(id) { mutableStateOf("…") }
+    LaunchedEffect(id) {
+        runCatching { db.collection("users").document(id).get().await() }.onSuccess {
+            title = (it.getString("name") ?: "Пользователь") + "  @" + (it.getString("handle") ?: "user_${id.take(6)}")
+        }
+    }
+    TextButton(onClick = { onOpen(id) }, modifier = Modifier.fillMaxWidth()) { Text(title) }
+}
 
 @Composable
-internal fun CommentsSheet(videoId: String, authorUid: String, uid: String, db: FirebaseFirestore, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var text by remember { mutableStateOf("") }
-    var comments by remember { mutableStateOf(emptyList<Comment>()) }
-    val blocked = userIds(db, uid, "blocked")
-    val collection = db.collection("videos").document(videoId).collection("comments")
-    DisposableEffect(videoId) {
-        val listener = collection.orderBy("created", Query.Direction.ASCENDING).limit(100).addSnapshotListener { snap, _ ->
-            comments = snap?.documents?.map {
-                Comment(it.id, it.getString("uid") ?: "", it.getString("name") ?: "Пользователь", it.getString("text") ?: "")
-            } ?: emptyList()
-        }
-        onDispose { listener.remove() }
-    }
-    AlertDialog(onDismissRequest = onClose, title = { Text("Комментарии: ${comments.size}") },
+private fun UserList(db: FirebaseFirestore, title: String, ids: Set<String>, onOpen: (String) -> Unit, onClose: () -> Unit) {
+    AlertDialog(onDismissRequest = onClose, title = { Text(title) },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                LazyColumn(Modifier.weight(1f, fill = false)) {
-                    items(comments.filter { it.uid !in blocked }, key = { it.id }) { comment ->
-                        val likesRef = collection.document(comment.id).collection("likes")
-                        var likes by remember { mutableStateOf(emptySet<String>()) }
-                        DisposableEffect(comment.id) {
-                            val l = likesRef.addSnapshotListener { s, _ -> likes = s?.documents?.map { it.id }?.toSet() ?: emptySet() }
-                            onDispose { l.remove() }
-                        }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(comment.name, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Gray)
-                                Text(comment.text)
-                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    Text("Ответить", fontSize = 11.sp, color = Color.Gray,
-                                        modifier = Modifier.clickable { text = "@${comment.name}, " })
-                                    if (comment.uid == uid) Text("Удалить", fontSize = 11.sp, color = Color.Gray,
-                                        modifier = Modifier.clickable { collection.document(comment.id).delete() })
-                                }
-                            }
-                            Column(Modifier.clickable {
-                                if (uid in likes) likesRef.document(uid).delete()
-                                else likesRef.document(uid).set(mapOf("at" to FieldValue.serverTimestamp()))
-                            }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Favorite, "Лайк", Modifier.size(18.dp),
-                                    tint = if (uid in likes) Color(0xFFFF3B5C) else Color.Gray)
-                                Text(likes.size.toString(), fontSize = 10.sp)
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(text, { text = it.take(200) }, Modifier.fillMaxWidth(), placeholder = { Text("Написать комментарий") })
-            }
+            if (ids.isEmpty()) Text("Пока никого нет")
+            else LazyColumn(Modifier.heightIn(max = 400.dp)) { items(ids.toList(), key = { it }) { UserRow(db, it, onOpen) } }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                val message = text.trim()
-                if (message.isNotEmpty()) scope.launch {
-                    try {
-                        collection.add(mapOf("uid" to uid, "name" to (FirebaseAuth.getInstance().currentUser?.displayName ?: "Пользователь"),
-                            "text" to message, "created" to FieldValue.serverTimestamp())).await()
-                        text = ""
-                        if (authorUid.isNotBlank() && authorUid != uid) db.collection("users").document(authorUid)
-                            .collection("notifications").add(mapOf("text" to "Новый комментарий к вашему видео",
-                                "fromUid" to uid, "at" to FieldValue.serverTimestamp(), "read" to false)).await()
-                    } catch (e: Exception) { Toast.makeText(context, "Ошибка: ${e.localizedMessage}", Toast.LENGTH_SHORT).show() }
-                }
-            }) { Text("Отправить") }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Закрыть") } })
+        confirmButton = { TextButton(onClick = onClose) { Text("Закрыть") } })
+}
+
+@Composable
+internal fun UserSearch(db: FirebaseFirestore, query: String, onOpen: (String) -> Unit) {
+    var found by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    LaunchedEffect(query) {
+        val text = query.trim().removePrefix("@")
+        found = if (text.isEmpty()) emptyList() else {
+            delay(350)
+            runCatching {
+                db.collection("users").orderBy("handle").startAt(text).endAt(text + "").limit(10).get().await()
+                    .documents.map { it.id to (it.getString("handle") ?: "user") }
+            }.getOrDefault(emptyList())
+        }
+    }
+    if (found.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+        found.forEach { (id, handle) -> AssistChip(onClick = { onOpen(id) }, label = { Text("@$handle") }, modifier = Modifier.padding(end = 6.dp)) }
+    }
+}
+
+@Composable
+internal fun ProfileTabs(selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        listOf("Видео", "Репосты", "Лайки").forEachIndexed { index, title ->
+            TextButton(onClick = { onSelect(index) }) { Text(title, color = if (selected == index) Color.White else Color.Gray) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SleepAndHistory(db: FirebaseFirestore) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Text("Таймер сна, минут", Modifier.padding(top = 12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(0, 15, 30, 60).forEach { m ->
+            FilterChip(selected = Prefs.sleepMinutes == m, onClick = { Prefs.sleepMinutes = m },
+                label = { Text(if (m == 0) "Выкл" else "$m") })
+        }
+    }
+    TextButton(onClick = clear@{
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@clear
+        scope.launch {
+            runCatching {
+                db.collection("users").document(uid).collection("history").get().await().documents.forEach { it.reference.delete() }
+            }.onSuccess { Toast.makeText(context, "История очищена", Toast.LENGTH_SHORT).show() }
+        }
+    }) { Text("Очистить историю просмотров") }
 }
