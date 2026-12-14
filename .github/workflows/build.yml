@@ -1,7 +1,7 @@
 name: PirTube Debug APK
 on:
   push:
-    branches: [main]
+    branches: [main, native-android-migration]
     paths:
       - "pirtube/**"
       - ".github/workflows/build.yml"
