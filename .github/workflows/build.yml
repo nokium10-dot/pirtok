@@ -1,4 +1,5 @@
 name: PirTube Debug APK
+# Build validation after Compose theme syntax fix
 on:
   push:
     branches: [main, native-android-migration]
